@@ -1,0 +1,45 @@
+# Dữ liệu thật & cấu hình bí mật (không commit)
+Data/
+data/
+Ban_Chay/Data/app.data*
+.env
+*.ini
+*.data
+*.data-wal
+*.data-shm
+
+# Bản build & file tạm
+build/bin/
+build/unity_stage/
+build/unity_build.log
+unity_build.log
+dist/
+Ban_Chay/
+Ban_Chay_Full_Source/
+Build_Mono/
+rsrc_windows_*.syso
+*.exe
+*.dll
+*.syso
+*.log
+*.tmp
+*.zip
+
+# Unity Mono build cache (client_unity/)
+client_unity/Library/
+client_unity/Temp/
+client_unity/Logs/
+client_unity/UserSettings/
+client_unity/Obj/
+
+# Sao lưu
+*.bak
+_saoluu-*/
+_saoluu_*/
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+node_modules/

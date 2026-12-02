@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOD X · H TEAM — Mod PC</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Thanh tiêu đề & điều hướng 4 tab -->
+    <header class="topbar">
+      <div class="brand-lockup">
+        <img src="assets/brand/hx_logo.png" alt="MOD X · H TEAM Logo" class="brand-logo" />
+        <div>
+          <div class="brand-title">MOD X · H TEAM</div>
+          <div class="brand-sub">Mod PC Edition · Ngọc Rồng Online</div>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="accounts">Quản lý tài khoản</button>
+        <button class="tab-btn" data-tab="control">
+          Điều khiển Socket <span id="badge-sessions" class="badge">0</span>
+        </button>
+        <button class="tab-btn" data-tab="upskh">
+          Auto Up SKH <span id="badge-upskh" class="badge badge-muted">0</span>
+        </button>
+        <button class="tab-btn" data-tab="about">Thông tin &amp; Cập nhật</button>
+      </nav>
+
+      <div class="topbar-status">
+        <span id="socket-dot" class="status-dot offline"></span>
+        <span id="socket-mini">Socket tắt</span>
+      </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="main-content">
+      <!-- TAB 1: QUẢN LÝ TÀI KHOẢN -->
+      <section id="tab-accounts" class="tab-panel active">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <button id="btn-add-one" class="btn btn-primary">+ Thêm 1 TK</button>
+            <button id="btn-import-bulk" class="btn btn-accent">+ Nhập nhiều TK</button>
+            <button id="btn-arrange" class="btn">Sắp xếp cửa sổ</button>
+            <button id="btn-reset-ids" class="btn">Sắp lại STT</button>
+            <button id="btn-delete-all" class="btn btn-danger-outline">Xóa tất cả</button>
+          </div>
+          <div class="toolbar-group">
+            <label class="toggle-chip"><input type="checkbox" id="chk-hide-user" /> Ẩn TK</label>
+            <label class="toggle-chip"><input type="checkbox" id="chk-hide-proxy" /> Ẩn Proxy</label>
+            <input type="text" id="acc-search" class="input input-sm" placeholder="Tìm TK, SV, ghi chú..." />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="accounts-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="chk-select-all" /></th>
+                <th class="col-id">ID</th>
+                <th>Tài khoản</th>
+                <th class="col-sv">Máy chủ</th>
+                <th>Proxy</th>
+                <th>Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody id="accounts-tbody"></tbody>
+          </table>
+          <div id="accounts-empty" class="empty-state hidden">
+            Chưa có tài khoản nào. Bấm <strong>+ Thêm 1 TK</strong> hoặc <strong>+ Nhập nhiều TK</strong> để bắt đầu.
+          </div>
+        </div>
+
+        <!-- Thanh đăng nhập nhanh -->
+        <div class="launch-bar">
+          <div class="launch-actions">
+            <button id="btn-launch-selected" class="btn btn-primary">▶ Đăng nhập nick chọn</button>
+            <button id="btn-launch-all" class="btn btn-accent">▶ Đăng nhập tất cả</button>
+            <div class="range-box">
+              <span>Từ ID</span>
+              <input type="number" id="range-from" class="input input-xs" min="1" value="1" />
+              <span>đến</span>
+              <input type="number" id="range-to" class="input input-xs" min="1" value="10" />
+              <button id="btn-launch-range" class="btn">▶ Mở danh sách</button>
+            </div>
+          </div>
+          <div class="selected-counter" id="selected-counter">Đã chọn: 0 tài khoản (Chuột phải để thao tác nhanh)</div>
+        </div>
+
+        <!-- Khối cấu hình thu gọn được -->
+        <div class="card config-card">
+          <button id="btn-toggle-config" class="config-header" type="button">
+            <span id="config-arrow">▼</span> Cấu hình khởi chạy | Độ phân giải | FPS | Đồ họa | Proxy | Socket
+          </button>
+          <div id="config-body" class="config-grid">
+            <div class="cfg-field">
+              <label>Độ phân giải</label>
+              <select id="cfg-size-preset" class="input">
+                <option value="1024 x 600">1024 x 600 (Rộng)</option>
+                <option value="480 x 320">480 x 320 (Gọn)</option>
+                <option value="custom">Tùy chỉnh (W x H)</option>
+              </select>
+              <input type="text" id="cfg-size-custom" class="input hidden" placeholder="vd: 240 x 320" />
+            </div>
+
+            <div class="cfg-field">
+              <label>Mức Zoom</label>
+              <select id="cfg-zoom" class="input">
+                <option value="-1">Tự động (-1)</option>
+                <option value="1">1x</option>
+                <option value="2">2x</option>
+                <option value="3">3x</option>
+                <option value="4">4x</option>
+              </select>
+            </div>
+
+            <div class="cfg-field">
+              <label>Giới hạn FPS</label>
+              <select id="cfg-fps" class="input">
+                <option value="-2">Theo từng nick (-2)</option>
+                <option value="-1">Không giới hạn (-1)</option>
+                <option value="10">10 FPS</option>
+                <option value="20">20 FPS</option>
+                <option value="30">30 FPS</option>
+                <option value="35">35 FPS</option>
+                <option value="60">60 FPS</option>
+                <option value="75">75 FPS</option>
+                <option value="100">100 FPS</option>
+                <option value="120">120 FPS</option>
+                <option value="144">144 FPS</option>
+                <option value="175">175 FPS</option>
+                <option value="240">240 FPS</option>
+                <option value="360">360 FPS</option>
+                <option value="480">480 FPS</option>
+              </select>
+            </div>
+
+            <div class="cfg-field">
+              <label>Đồ họa</label>
+              <select id="cfg-graphic" class="input">
+                <option value="-1">Theo nick (-1)</option>
+                <option value="0">Cao (0)</option>
+                <option value="1">Vừa (1)</option>
+                <option value="2">Thấp (2)</option>
+                <option value="3">Rất thấp (3)</option>
+                <option value="4">Cực thấp (4)</option>
+                <option value="5">Siêu thấp (5)</option>
+              </select>
+            </div>
+
+            <div class="cfg-field">
+              <label>Chế độ Proxy</label>
+              <select id="cfg-proxy-mode" class="input">
+                <option value="0">Dùng Proxy theo từng nick</option>
+                <option value="1">Không dùng Proxy</option>
+                <option value="custom">Dùng 1 Proxy chung</option>
+              </select>
+              <input type="text" id="cfg-proxy-custom" class="input hidden" placeholder="http:host:port:user:pass" />
+            </div>
+
+            <div class="cfg-field">
+              <label>Tiền tố tên cửa sổ game</label>
+              <input type="text" id="cfg-exename" class="input" value="ModX_" placeholder="ModX_" />
+            </div>
+
+            <div class="cfg-field">
+              <label class="inline-check"><input type="checkbox" id="cfg-local-en" /> Kết nối Socket Local</label>
+              <input type="text" id="cfg-local-addr" class="input" placeholder="127.0.0.1:20177" />
+            </div>
+
+            <div class="cfg-field">
+              <label class="inline-check"><input type="checkbox" id="cfg-ngrok-en" /> Kết nối Ngrok / Server</label>
+              <input type="text" id="cfg-ngrok-addr" class="input" placeholder="0.tcp.ap.ngrok.io:20177" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ĐIỀU KHIỂN SOCKET -->
+      <section id="tab-control" class="tab-panel">
+        <div class="card socket-bar">
+          <div class="toolbar-group">
+            <span class="label-inline">Cổng TCP:</span>
+            <input type="number" id="sock-port" class="input input-xs" min="1" max="65535" value="20177" />
+            <label class="toggle-chip"><input type="checkbox" id="sock-lan" /> Nghe LAN/Ngrok (0.0.0.0)</label>
+            <button id="btn-sock-restart" class="btn btn-primary">Áp dụng cổng</button>
+            <button id="btn-sock-stop" class="btn btn-danger-outline">Dừng</button>
+          </div>
+          <div class="toolbar-group">
+            <span class="label-inline">Gửi tới:</span>
+            <select id="sock-target" class="input input-sm">
+              <option value="0">[Tất cả Session]</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card telemetry-strip" id="telemetry-strip">
+          <div class="telemetry-head">
+            <div id="boss-radar-box" class="boss-radar-box">
+              <span class="boss-radar-label">Radar Boss:</span>
+              <span id="boss-radar-text" class="boss-radar-idle">Đang lắng nghe cảnh báo Boss từ các cửa sổ game...</span>
+            </div>
+            <div class="toolbar-group">
+              <label class="toggle-chip" title="Bất kỳ tab nào thấy Boss sẽ tự gửi lệnh meetup gọi các tab còn lại sang cùng khu"><input type="checkbox" id="chk-auto-rally-boss" /> Tự gọi hội quân khi thấy Boss</label>
+              <button id="btn-rally-boss" class="btn btn-sm btn-accent" disabled>Hội quân đánh Boss</button>
+            </div>
+          </div>
+          <div id="live-sessions-grid" class="live-sessions-grid"></div>
+        </div>
+
+        <div class="control-grid">
+          <!-- Cột trái -->
+          <div class="control-col">
+            <div class="card">
+              <h3 class="card-title">Kỹ năng (Skill 1 → 10)</h3>
+              <div class="btn-row-10" id="skill-buttons"></div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Khu vực</h3>
+              <div class="btn-row-10" id="zone-buttons"></div>
+              <div class="inline-row mt-8">
+                <span class="label-inline">Khu:</span>
+                <input type="number" id="zone-num" class="input input-xs" min="-1" max="1000" value="10" />
+                <button id="btn-zone-ok" class="btn btn-sm">Vào khu</button>
+                <button id="btn-azone" class="btn btn-sm btn-primary">Auto vào khu</button>
+                <button id="btn-szone" class="btn btn-sm">Dừng vào khu</button>
+              </div>
+              <div class="inline-row mt-8">
+                <span class="label-inline">Khu tìm kiếm:</span>
+                <input type="text" id="zone-search-text" class="input input-sm" value="0,1,2-14" />
+                <button id="btn-swzone" class="btn btn-sm btn-accent">Vào vị trí</button>
+                <button id="btn-nzone" class="btn btn-sm">Đổi khu</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Vật phẩm · Hợp thể · Cờ · Giáp Luyện Tập</h3>
+              <div id="item-grid" class="item-grid"></div>
+              <div class="inline-row mt-8">
+                <span class="label-inline">Nhập itemID:</span>
+                <input type="text" id="custom-item-id" class="input input-xs" value="194" />
+                <button id="btn-custom-item" class="btn btn-sm btn-primary">Dùng vật phẩm</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cột phải -->
+          <div class="control-col">
+            <div class="card">
+              <h3 class="card-title">Ngọc Rồng Đen (NRD)</h3>
+              <div class="inline-row">
+                <span class="label-inline">Khu:</span>
+                <input type="number" id="nrd-zone" class="input input-xs" min="-1" max="100" value="-1" />
+                <label class="toggle-chip"><input type="checkbox" id="nrd-capsule" checked /> Dùng Capsule</label>
+                <button class="btn btn-sm" data-cmd="vnnrd">Về nhà (NPC)</button>
+                <button class="btn btn-sm" data-cmd="stopflag">Tắt cờ tự động</button>
+              </div>
+              <div class="btn-row-7 mt-8" id="nrd-star-buttons"></div>
+              <div class="inline-row mt-8 wrap">
+                <button class="btn btn-sm btn-primary" data-cmd="anhat">Bật Tự Nhặt</button>
+                <button class="btn btn-sm" data-cmd="snhat">Tắt Tự Nhặt</button>
+                <button class="btn btn-sm" data-cmd="xhpgohome">Xhp Về Nhà</button>
+                <button class="btn btn-sm" data-cmd="xhpdrop">Xhp Nhả Ngay</button>
+                <button class="btn btn-sm" data-cmd="stopxhp">Tắt Xhp</button>
+                <button class="btn btn-sm btn-accent" data-cmd="autoxhp">Bật Tự Xhp</button>
+                <button class="btn btn-sm" data-cmd="sautoxhp">Tắt Tự Xhp</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Điều khiển nhanh &amp; Di chuyển</h3>
+              <div class="quick-actions-grid">
+                <button class="btn btn-sm" data-cmd="hs">Hồi sinh tại chỗ</button>
+                <button class="btn btn-sm" data-cmd="vn">Về nhà (Die)</button>
+                <button class="btn btn-sm" data-cmd="cs">Capsule</button>
+                <button class="btn btn-sm btn-accent" data-cmd="bomb">Bom Boss</button>
+                <button class="btn btn-sm" data-cmd="fb">Trỏ đến Boss</button>
+                <button class="btn btn-sm" data-cmd="tb">Dịch đến mục tiêu</button>
+                <button class="btn btn-sm" data-cmd="csgb">Capsule Goback</button>
+                <button class="btn btn-sm" data-cmd="key U">Hồi Skill (U)</button>
+              </div>
+
+              <div class="inline-row mt-10">
+                <span class="label-inline">Phím tắt:</span>
+                <input type="text" id="cmd-key" class="input input-xs" value="U" />
+                <button id="btn-cmd-key" class="btn btn-sm">Gửi phím</button>
+                <span class="label-inline">Map ID:</span>
+                <input type="text" id="cmd-map" class="input input-xs" value="44" />
+                <button id="btn-cmd-map" class="btn btn-sm">Đi map</button>
+              </div>
+
+              <div class="inline-row mt-8 wrap">
+                <span class="label-inline">Đồng đội (Tên / ID):</span>
+                <input type="text" id="cmd-tele" class="input input-sm" value="" placeholder="Tên nhân vật..." />
+                <button id="btn-cmd-tele" class="btn btn-sm">Dịch tới</button>
+                <button id="btn-cmd-follow" class="btn btn-sm btn-primary">Theo sau</button>
+                <button id="btn-cmd-unfollow" class="btn btn-sm">Bỏ theo</button>
+                <button id="btn-cmd-meetup" class="btn btn-sm btn-primary" title="Tự Xmap về Map ID -> Đổi sang Khu -> Tele sát đồng đội &amp; bám theo">Tụ họp</button>
+                <button id="btn-cmd-trade" class="btn btn-sm btn-accent" title="NRO chỉ cho giao dịch tại Đảo Kamê (5) hoặc Siêu Thị (84)">Mời GD</button>
+              </div>
+
+              <div class="inline-row mt-8">
+                <span class="label-inline">Mã lệnh (↑/↓ lịch sử):</span>
+                <input type="text" id="cmd-raw" class="input flex-1" placeholder="Nhập lệnh rồi bấm Enter..." />
+                <button id="btn-cmd-raw" class="btn btn-sm btn-primary">Gửi</button>
+                <button class="btn btn-sm btn-danger-outline" data-cmd="stopall" title="Dừng toàn bộ Auto &amp; theo sau mà không rò chat khu">Dừng Auto</button>
+                <button class="btn btn-sm btn-danger-outline" data-cmd="disconnect">Disconnect All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AUTO UP SKH -->
+      <section id="tab-upskh" class="tab-panel">
+        <div class="upskh-layout">
+          <div class="card">
+            <h3 class="card-title">Cấu hình Auto Up Sét Kích Hoạt (MOD X · H TEAM)</h3>
+            <div class="form-grid">
+              <div class="cfg-field">
+                <label>Phiên áp dụng</label>
+                <select id="skh-session" class="input">
+                  <option value="0">[Tất cả Session]</option>
+                </select>
+              </div>
+              <div class="cfg-field">
+                <label>Hành tinh / Bản đồ Up SKH</label>
+                <select id="skh-planet" class="input">
+                  <option value="trai_dat">Trái Đất — Đồi hoa cúc (Map 3)</option>
+                  <option value="namec">Namếc — Thung lũng Namếc (Map 11)</option>
+                  <option value="xayda">Xayda — Rừng cọ (Map 17)</option>
+                  <option value="custom">Map ID tùy chỉnh</option>
+                </select>
+              </div>
+              <div class="cfg-field">
+                <label>Map ID tùy chỉnh</label>
+                <input type="number" id="skh-mapid" class="input" min="0" value="3" />
+              </div>
+            </div>
+
+            <div class="skh-toggles mt-10">
+              <label class="skh-check">
+                <input type="checkbox" id="skh-clover" checked />
+                <span>Dùng Cỏ 4 lá (<code>item 1635</code>) mỗi</span>
+                <input type="number" id="skh-clover-sec" class="input input-xs" min="10" value="600" /> giây
+              </label>
+              <label class="skh-check">
+                <input type="checkbox" id="skh-ticket" />
+                <span>Dùng Vé riêng tư (<code>item 1825</code>) mỗi</span>
+                <input type="number" id="skh-ticket-sec" class="input input-xs" min="10" value="900" /> giây
+              </label>
+              <label class="skh-check">
+                <input type="checkbox" id="skh-attack" checked />
+                <span>Tự động bật Tàn sát (<code>tansat_on</code>)</span>
+              </label>
+              <label class="skh-check">
+                <input type="checkbox" id="skh-zone" checked />
+                <span>Tự động đổi khu (<code>zone 0..19</code>) mỗi</span>
+                <input type="number" id="skh-zone-sec" class="input input-xs" min="5" value="60" /> giây
+              </label>
+              <label class="skh-check">
+                <input type="checkbox" id="skh-revive" checked />
+                <span>Tự động hồi sinh (<code>hs</code>) mỗi</span>
+                <input type="number" id="skh-revive-sec" class="input input-xs" min="3" value="10" /> giây
+              </label>
+            </div>
+
+            <div class="inline-row mt-12">
+              <button id="btn-skh-start" class="btn btn-primary">▶ Bắt đầu Auto Up SKH</button>
+              <button id="btn-skh-stop-one" class="btn">⏹ Dừng phiên chọn</button>
+              <button id="btn-skh-stop-all" class="btn btn-danger-outline">⏹ Dừng tất cả</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Các luồng Auto Up SKH đang chạy</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Session</th>
+                  <th>Map ID</th>
+                  <th>Tùy chọn</th>
+                  <th>Bắt đầu lúc</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="skh-active-tbody"></tbody>
+            </table>
+            <div id="skh-empty" class="empty-state">Chưa có luồng Auto Up SKH nào đang chạy.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: THÔNG TIN & CẬP NHẬT -->
+      <section id="tab-about" class="tab-panel">
+        <div class="about-grid">
+          <div class="card brand-card">
+            <div class="brand-hero">
+              <img src="assets/brand/hx_logo.png" alt="MOD X · H TEAM" class="brand-hero-img" />
+              <div>
+                <h2 id="brand-name">MOD X · H TEAM — Mod PC</h2>
+                <p class="muted">Phiên bản <strong id="brand-ver">2.0.0</strong> · Go + Unity Mono (Siêu nhẹ · Code sạch)</p>
+                <div class="license-pill" id="brand-edition">MOD X · H TEAM · Open Source (Free 100%)</div>
+              </div>
+            </div>
+            <div class="brand-links mt-12" id="brand-links"></div>
+            <div class="paths-box mt-12" id="sys-paths"></div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Cập nhật tự động (Data\update.ini)</h3>
+            <div class="cfg-field">
+              <label>Đường dẫn tải gói cập nhật (.zip)</label>
+              <input type="text" id="update-url" class="input" placeholder="https://github.com/hteam-modx/mod-pc/releases/latest/download/ModX_HTeam_ModPC.zip" />
+            </div>
+            <div class="inline-row mt-8">
+              <button id="btn-save-update-url" class="btn">Lưu đường dẫn</button>
+              <button id="btn-run-update" class="btn btn-primary">⬇ Cập nhật ngay</button>
+            </div>
+            <div class="progress-wrap mt-12">
+              <div class="progress-bar"><div id="update-bar" class="progress-fill" style="width: 0%"></div></div>
+              <div id="update-msg" class="muted mt-4">Sẵn sàng kiểm tra và tải bản cập nhật.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt-12">
+          <div class="inline-row justify-between">
+            <h3 class="card-title">Nhật ký hoạt động gần nhất</h3>
+            <button id="btn-refresh-logs" class="btn btn-sm">Làm mới log</button>
+          </div>
+          <div id="log-box" class="log-box"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Menu chuột phải bảng tài khoản -->
+  <div id="context-menu" class="context-menu hidden">
+    <div id="ctx-header" class="ctx-header">Đã chọn 0 tài khoản</div>
+    <button data-ctx="launch">▶ Đăng nhập các nick chọn</button>
+    <button data-ctx="password">🔑 Thay đổi mật khẩu</button>
+    <button data-ctx="note">📝 Thay đổi ghi chú</button>
+    <button data-ctx="proxy">🌐 Thay đổi Proxy</button>
+    <button data-ctx="clear-proxy">🧹 Xóa Proxy</button>
+    <hr />
+    <button data-ctx="delete" class="danger">🗑 Xóa tài khoản chọn</button>
+  </div>
+
+  <!-- Khung Modal dùng chung -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="modal-title">Tiêu đề</h3>
+        <button id="modal-close" class="icon-close" type="button">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-foot" class="modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Vùng thông báo Toast -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="js/bridge.js"></script>
+  <script src="js/account_modals.js"></script>
+  <script src="js/tab_accounts.js"></script>
+  <script src="js/tab_control.js"></script>
+  <script src="js/tab_upskh.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

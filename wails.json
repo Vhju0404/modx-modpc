@@ -1,0 +1,18 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "ModX_HTeam_ModPC",
+  "outputfilename": "ModX_HTeam_ModPC",
+  "frontend:dir": "frontend",
+  "frontend:install": "",
+  "frontend:build": "",
+  "author": {
+    "name": "H TEAM (MOD X)"
+  },
+  "info": {
+    "companyName": "H TEAM",
+    "productName": "MOD X · H TEAM — Mod PC",
+    "productVersion": "2.0.0",
+    "copyright": "Copyright © 2026 H TEAM (MOD X)",
+    "comments": "Bộ quản lý đa tài khoản, điều khiển Socket TCP & Client NRO 250 MOD X · H TEAM"
+  }
+}
