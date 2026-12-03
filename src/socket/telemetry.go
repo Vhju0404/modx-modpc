@@ -1,6 +1,6 @@
-// File telemetry.go phân tích báo cáo thời gian thực từ ModX_Game.exe (STATE, BOSS_FOUND, MAP_INFO)
-// và hỗ trợ tự động gọi cả dàn tụ họp đánh Boss (Boss Radar) khi bất kỳ cửa sổ nào phát hiện Boss.
-// Hàm chính: ParseStateReport, ParseBossFoundReport, handleClientReport, SetAutoRallyBoss, RallyToLastBoss.
+// File telemetry.go phân tích báo cáo thời gian thực từ ModX_Game.exe (STATE, BOSS_FOUND, CMD_ERR)
+// và hỗ trợ tự động gọi cả dàn cùng Server tụ họp đánh Boss (Boss Radar) khi bất kỳ cửa sổ nào phát hiện Boss.
+// Hàm chính: ParseStateReport, ParseBossFoundReport, ParseCmdErrorReport, handleClientReport, SetAutoRallyBoss, RallyToLastBoss.
 package socket
 
 import (
@@ -13,13 +13,14 @@ import (
 
 // BossAlert lưu cảnh báo Boss mới nhất được phát hiện từ bất kỳ cửa sổ game nào.
 type BossAlert struct {
-	SessionID int    `json:"sessionId"`
-	CharName  string `json:"charName"`
-	BossName  string `json:"bossName"`
-	MapID     int    `json:"mapId"`
-	MapName   string `json:"mapName"`
-	ZoneID    int    `json:"zoneId"`
-	FoundAt   string `json:"foundAt"`
+	SessionID   int    `json:"sessionId"`
+	CharName    string `json:"charName"`
+	BossName    string `json:"bossName"`
+	MapID       int    `json:"mapId"`
+	MapName     string `json:"mapName"`
+	ZoneID      int    `json:"zoneId"`
+	ServerIndex int    `json:"serverIndex,omitempty"`
+	FoundAt     string `json:"foundAt"`
 }
 
 // ParseStateReport đọc bản tin "STATE|char|mapId|mapName|zoneId|hp|maxHp|mp|maxMp|power|server|fps".
@@ -84,6 +85,33 @@ func ParseBossFoundReport(sessionID int, line string) (BossAlert, bool) {
 	}, true
 }
 
+// ParseCmdErrorReport đọc bản tin lỗi từ client: "CMD_ERR|<cmd>|<reason>" (hoặc "CMD_ERR|<reason>").
+func ParseCmdErrorReport(line string) (string, string, bool) {
+	if !strings.HasPrefix(line, "CMD_ERR|") {
+		return "", "", false
+	}
+	parts := strings.SplitN(line, "|", 3)
+	if len(parts) == 3 {
+		cmd := strings.TrimSpace(parts[1])
+		reason := strings.TrimSpace(parts[2])
+		if cmd == "" && reason == "" {
+			return "", "", false
+		}
+		if reason == "" {
+			reason = "Lệnh không hợp lệ"
+		}
+		return cmd, reason, true
+	}
+	if len(parts) == 2 {
+		reason := strings.TrimSpace(parts[1])
+		if reason == "" {
+			return "", "", false
+		}
+		return "", reason, true
+	}
+	return "", "", false
+}
+
 func (s *Server) handleClientReport(sessionID int, line string) {
 	if strings.HasPrefix(line, "STATE|") {
 		state, ok := ParseStateReport(line)
@@ -111,17 +139,20 @@ func (s *Server) handleClientReport(sessionID int, line string) {
 			return
 		}
 		s.mu.Lock()
+		if sess := s.sessions[sessionID]; sess != nil {
+			alert.ServerIndex = sess.info().ServerIndex
+		}
 		alertCopy := alert
 		s.lastBoss = &alertCopy
 		autoRally := s.autoRallyBoss
 		s.mu.Unlock()
 
-		s.logger.Info("boss", "[BOSS RADAR] #%d %s phát hiện BOSS [%s] tại %s (Map %d - K%d)",
-			alert.SessionID, alert.CharName, alert.BossName, alert.MapName, alert.MapID, alert.ZoneID)
+		s.logger.Info("boss", "[BOSS RADAR] #%d %s (SV %d) phát hiện BOSS [%s] tại %s (Map %d - K%d)",
+			alert.SessionID, alert.CharName, alert.ServerIndex, alert.BossName, alert.MapName, alert.MapID, alert.ZoneID)
 		if autoRally {
-			rallied := s.RallyOthersToBoss(alert.SessionID, alert.MapID, alert.ZoneID, alert.CharName)
+			rallied := s.RallyOthersToBoss(alert.SessionID, alert.MapID, alert.ZoneID, alert.ServerIndex, alert.CharName)
 			if rallied > 0 {
-				s.logger.Info("boss", "[AUTO RALLY] Đã gọi %d phiên còn lại hội quân tới Map %d K%d (%s)",
+				s.logger.Info("boss", "[AUTO RALLY] Đã gọi %d phiên cùng SV hội quân tới Map %d K%d (%s)",
 					rallied, alert.MapID, alert.ZoneID, alert.CharName)
 			}
 		}
@@ -129,8 +160,18 @@ func (s *Server) handleClientReport(sessionID int, line string) {
 		return
 	}
 
-	if strings.HasPrefix(line, "MAP_INFO|") {
-		s.logger.Info("mapinfo", "[#%d] %s", sessionID, line)
+	if strings.HasPrefix(line, "CMD_ERR|") {
+		cmd, reason, ok := ParseCmdErrorReport(line)
+		if !ok {
+			return
+		}
+		s.logger.Warn("socket", "[#%d] Lệnh báo lỗi (%s): %s", sessionID, cmd, reason)
+		s.mu.RLock()
+		onErr := s.onCommandError
+		s.mu.RUnlock()
+		if onErr != nil {
+			onErr(sessionID, cmd, reason)
+		}
 	}
 }
 
@@ -144,8 +185,8 @@ func (s *Server) SetAutoRallyBoss(enabled bool) ServerStatus {
 	return s.Status()
 }
 
-// RallyOthersToBoss gửi lệnh meetupboss tới mọi phiên khác ngoại trừ phiên đã tìm thấy Boss.
-func (s *Server) RallyOthersToBoss(finderSessionID, mapID, zoneID int, finderName string) int {
+// RallyOthersToBoss gửi lệnh meetupboss tới mọi phiên khác cùng ServerIndex (nếu finderServer > 0).
+func (s *Server) RallyOthersToBoss(finderSessionID, mapID, zoneID, finderServer int, finderName string) int {
 	cmd := fmt.Sprintf("meetupboss %d %d", mapID, zoneID)
 	if strings.TrimSpace(finderName) != "" {
 		cmd = fmt.Sprintf("meetupboss %d %d %s", mapID, zoneID, strings.TrimSpace(finderName))
@@ -153,9 +194,13 @@ func (s *Server) RallyOthersToBoss(finderSessionID, mapID, zoneID int, finderNam
 	s.mu.RLock()
 	targets := make([]*session, 0, len(s.sessions))
 	for id, sess := range s.sessions {
-		if id != finderSessionID {
-			targets = append(targets, sess)
+		if id == finderSessionID {
+			continue
 		}
+		if finderServer > 0 && sess.info().ServerIndex != finderServer {
+			continue
+		}
+		targets = append(targets, sess)
 	}
 	s.mu.RUnlock()
 
@@ -168,14 +213,18 @@ func (s *Server) RallyOthersToBoss(finderSessionID, mapID, zoneID int, finderNam
 	return sent
 }
 
-// RallyToLastBoss gọi toàn bộ phiên còn lại hội quân tới Boss mới nhất mà Boss Radar vừa báo.
+// RallyToLastBoss gọi toàn bộ phiên còn lại cùng Server hội quân tới Boss mới nhất mà Boss Radar vừa báo.
 func (s *Server) RallyToLastBoss() (int, error) {
 	s.mu.RLock()
-	alert := s.lastBoss
+	var alertCopy BossAlert
+	hasAlert := s.lastBoss != nil
+	if hasAlert {
+		alertCopy = *s.lastBoss
+	}
 	s.mu.RUnlock()
-	if alert == nil {
+	if !hasAlert {
 		return 0, errors.New("chưa có cảnh báo Boss nào từ các cửa sổ game")
 	}
-	sent := s.RallyOthersToBoss(alert.SessionID, alert.MapID, alert.ZoneID, alert.CharName)
+	sent := s.RallyOthersToBoss(alertCopy.SessionID, alertCopy.MapID, alertCopy.ZoneID, alertCopy.ServerIndex, alertCopy.CharName)
 	return sent, nil
 }

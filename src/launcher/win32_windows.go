@@ -1,8 +1,8 @@
 //go:build windows
 
 // File win32_windows.go gọi trực tiếp user32.dll & kernel32.dll (thuần Go, không cần CGO)
-// để tìm theo PID/tiêu đề, đổi tiêu đề và sắp xếp các cửa sổ ModX_Game theo lưới 192×208.
-// Hàm chính: FindWindowByTitle, FindWindowByPID, SetWindowTitle, GetWindowRect, MoveWindowRect, ScreenBounds, FindGameWindows.
+// để tìm theo PID/tiêu đề, kiểm tra tiến trình còn sống, đổi tiêu đề và sắp xếp các cửa sổ ModX_Game theo lưới 192×208.
+// Hàm chính: FindWindowByTitle, FindWindowByPID, IsGameProcessAlive, SetWindowTitle, GetWindowRect, MoveWindowRect, ScreenBounds, FindGameWindows.
 package launcher
 
 import (
@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"modx/hteam-modpc/src/chung"
 )
 
 const (
@@ -182,6 +184,18 @@ func FindGameWindows(processBase string) ([]uintptr, error) {
 		return nil, err
 	}
 	return enumVisibleWindowsForPIDs(pids), nil
+}
+
+// IsGameProcessAlive kiểm tra tiến trình ModX_Game có PID tương ứng còn đang chạy hay không.
+func IsGameProcessAlive(pid uint32) bool {
+	if pid == 0 {
+		return false
+	}
+	pids, err := findPIDsByName(chung.GameProcessName)
+	if err != nil {
+		return false
+	}
+	return pids[pid]
 }
 
 func findPIDsByName(processBase string) (map[uint32]bool, error) {

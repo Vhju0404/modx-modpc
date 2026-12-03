@@ -154,6 +154,7 @@ private void jumpBackAndForthTick() {
     {
         return;
     }
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.IdleMove)) return;
     if (Char.isLockKey || me.isActionLocked || Char.ischangingMap || me.meDead)
     {
         return;
@@ -207,6 +208,7 @@ private void followCapsuleHolderTick() {
     {
         return;
     }
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.IdleMove)) return;
     if (TileMap.mapID > 84 && TileMap.mapID < 92)
     {
         MyVector vec = GameScr.ll_hqa;
@@ -311,6 +313,7 @@ private void runBackAndForthTick() {
     {
         return;
     }
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.IdleMove)) return;
     if (Char.isLockKey || me.isActionLocked || Char.ischangingMap || me.meDead)
     {
         return;

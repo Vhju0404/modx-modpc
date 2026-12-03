@@ -17,15 +17,13 @@ using UnityEngine;
 
 public class StorageUtil
 {
-private static readonly object ioLock = new object();
-
 // Methods
 
 // RVA: 0x25DA30 Offset: 0x25C630 VA: 0x1025DA30
 public static void InitStorage() {
-    try
+    CrossProcessFileIo.WithFileMutex(delegate
     {
-        lock (ioLock)
+        try
         {
             DirectoryInfo directoryInfo = new DirectoryInfo(Main.IMEI + "/");
             FileInfo[] files = directoryInfo.GetFiles();
@@ -34,10 +32,10 @@ public static void InitStorage() {
                 files[i].Delete();
             }
         }
-    }
-    catch
-    {
-    }
+        catch
+        {
+        }
+    });
 }
 
 // RVA: 0x25DE60 Offset: 0x25CA60 VA: 0x1025DE60
@@ -46,32 +44,7 @@ private static byte[] ReadBytes(string a) {
     {
         return null;
     }
-    try
-    {
-        lock (ioLock)
-        {
-            using (FileStream fileStream = new FileStream(Main.IMEI + "/" + a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                int total = (int)fileStream.Length;
-                byte[] array = new byte[total];
-                int offset = 0;
-                while (offset < total)
-                {
-                    int read = fileStream.Read(array, offset, total - offset);
-                    if (read <= 0)
-                    {
-                        break;
-                    }
-                    offset += read;
-                }
-                return array;
-            }
-        }
-    }
-    catch (Exception)
-    {
-        return null;
-    }
+    return CrossProcessFileIo.ReadBytesSafe(Main.IMEI + "/" + a);
 }
 
 // RVA: 0x25DCC0 Offset: 0x25C8C0 VA: 0x1025DCC0
@@ -82,18 +55,11 @@ private static void WriteBytes(string a, byte[] b) {
     }
     try
     {
-        lock (ioLock)
+        if (!string.IsNullOrEmpty(Main.IMEI))
         {
-            if (!string.IsNullOrEmpty(Main.IMEI))
-            {
-                Directory.CreateDirectory(Main.IMEI);
-            }
-            using (FileStream fileStream = new FileStream(Main.IMEI + "/" + a, FileMode.Create, FileAccess.Write, FileShare.Read))
-            {
-                fileStream.Write(b, 0, b.Length);
-                fileStream.Flush();
-            }
+            Directory.CreateDirectory(Main.IMEI);
         }
+        CrossProcessFileIo.WriteBytesAtomic(Main.IMEI + "/" + a, b);
     }
     catch
     {
@@ -116,17 +82,7 @@ public static void SaveText(string a) {
     {
         return;
     }
-    // IL2CPP (VA 0x1025DBA0): filter pushes 0x10ac10e0, empty catch (swallow)
-    try
-    {
-        lock (ioLock)
-        {
-            File.Delete(Main.IMEI + "/" + a);
-        }
-    }
-    catch
-    {
-    }
+    CrossProcessFileIo.DeleteSafe(Main.IMEI + "/" + a);
 }
 
 // RVA: 0x25E060 Offset: 0x25CC60 VA: 0x1025E060

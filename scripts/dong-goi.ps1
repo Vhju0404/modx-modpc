@@ -76,14 +76,15 @@ New-Item -ItemType Directory -Force -Path `
     (Join-Path $BanChayDir 'Backgrounds'), `
     (Join-Path $BanChayDir 'CaptureScreen') | Out-Null
 
-# Chi tao port.ini / update.ini neu chua co de khong ghi de cau hinh user
+$DefaultReleaseUpdateURL = 'https://github.com/Vhju0404/modx-modpc/releases/latest/download/ModX_HTeam_ModPC.zip'
+# Chi tao port.ini neu chua co; cap nhat update.ini neu chua co hoac dang rong
 $portFile = Join-Path $banChayData 'port.ini'
 if (-not (Test-Path -LiteralPath $portFile)) {
     [System.IO.File]::WriteAllText($portFile, '20177', $utf8NoBom)
 }
 $updateFile = Join-Path $banChayData 'update.ini'
-if (-not (Test-Path -LiteralPath $updateFile)) {
-    [System.IO.File]::WriteAllText($updateFile, 'https://github.com/hteam-modx/mod-pc/releases/latest/download/ModX_HTeam_ModPC.zip', $utf8NoBom)
+if (-not (Test-Path -LiteralPath $updateFile) -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $updateFile -Raw -ErrorAction SilentlyContinue))) {
+    [System.IO.File]::WriteAllText($updateFile, $DefaultReleaseUpdateURL, $utf8NoBom)
 }
 [System.IO.File]::WriteAllText((Join-Path $banChayData 'version'), '0.2.8', $utf8NoBom)
 
@@ -149,7 +150,7 @@ try {
         (Join-Path $releaseStage 'CaptureScreen') | Out-Null
 
     [System.IO.File]::WriteAllText((Join-Path $stageData 'port.ini'), '20177', $utf8NoBom)
-    [System.IO.File]::WriteAllText((Join-Path $stageData 'update.ini'), 'https://github.com/hteam-modx/mod-pc/releases/latest/download/ModX_HTeam_ModPC.zip', $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $stageData 'update.ini'), $DefaultReleaseUpdateURL, $utf8NoBom)
     [System.IO.File]::WriteAllText((Join-Path $stageData 'version'), '0.2.8', $utf8NoBom)
     Copy-Item -LiteralPath $logoSrc -Destination (Join-Path $stageLogoOpt 'logo.png') -Force
 

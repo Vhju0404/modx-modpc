@@ -174,7 +174,7 @@ public bool MoveNext() {
         }
         else
         {
-            File.WriteAllText(owner.lockFilePath, (TimeUtils.GetCurrentTimeMillis() + 31000).ToString());
+            CrossProcessFileIo.WriteTextAtomic(owner.lockFilePath, (TimeUtils.GetCurrentTimeMillis() + 31000).ToString());
         }
     }
     catch
@@ -207,7 +207,7 @@ public bool MoveNext() {
             }
             else
             {
-                File.WriteAllText(owner.lockFilePath, "0");
+                CrossProcessFileIo.WriteTextAtomic(owner.lockFilePath, "0");
             }
         }
         catch
@@ -256,7 +256,8 @@ public bool MoveNext() {
         }
         else
         {
-            target = long.Parse(File.ReadAllText(owner.lockFilePath));
+            string lockTxt = CrossProcessFileIo.ReadTextSafe(owner.lockFilePath);
+            target = !string.IsNullOrEmpty(lockTxt) ? long.Parse(lockTxt.Trim()) : 0L;
         }
         long nowMs = TimeUtils.GetCurrentTimeMillis();
         if (nowMs < target)

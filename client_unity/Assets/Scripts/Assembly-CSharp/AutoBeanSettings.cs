@@ -287,14 +287,14 @@ public AutoBeanSettings() {
     btn.height = mScreen.ITEM_HEIGHT + 2;
     btn.inputType = TField.TYPE_NUMERIC;
     btn.maxLength = 0xb;
-    eatBeanMpInput = btn.SetText(eatBeanMpPercent.value.ToString());
+    eatBeanMpInput = btn.SetText(eatBeanMpValue.value.ToString());
     btn = new SubmitIconButton(this, 7);
     btn.hintText = "%mp";
     btn.width = 0x50;
     btn.height = mScreen.ITEM_HEIGHT + 2;
     btn.inputType = TField.TYPE_NUMERIC;
     btn.maxLength = 5;
-    eatBeanMpPercentInput = btn.SetText(eatBeanMpValue.value.ToString());
+    eatBeanMpPercentInput = btn.SetText(eatBeanMpPercent.value.ToString());
 }
 
 // RVA: 0x4041B0 Offset: 0x402DB0 VA: 0x104041B0

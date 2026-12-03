@@ -192,12 +192,19 @@ func TestPrepareClientDataFilesAndServerKey(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(portRaw)) != "20177" {
 		t.Fatalf("Data\\port.ini sai: %q, err=%v", string(portRaw), err)
 	}
-	// Khi cfg.LocalAddr đổi sang cổng hợp lệ mới, prepareClientDataFiles phải ghi đè đồng bộ vào Data\port.ini.
+	// Data\port.ini đã tồn tại thì prepareClientDataFiles KHÔNG được ghi đè khi cfg.LocalAddr đổi.
 	cfgNewPort := cfg
 	cfgNewPort.LocalAddr = "127.0.0.1:20999"
 	prepareClientDataFiles(tmpDir, acc, cfgNewPort)
-	if portSynced, err := os.ReadFile(filepath.Join(tmpDir, "Data", "port.ini")); err != nil || strings.TrimSpace(string(portSynced)) != "20999" {
-		t.Fatalf("Data\\port.ini phải đồng bộ cổng mới 20999 từ cfg.LocalAddr: got=%q, err=%v", string(portSynced), err)
+	portIniPath := filepath.Join(tmpDir, "Data", "port.ini")
+	if portKept, err := os.ReadFile(portIniPath); err != nil || strings.TrimSpace(string(portKept)) != "20177" {
+		t.Fatalf("Data\\port.ini đã tồn tại phải được giữ nguyên 20177: got=%q, err=%v", string(portKept), err)
+	}
+	// Khi Data\port.ini chưa tồn tại thì mới khởi tạo từ cfg.LocalAddr.
+	_ = os.Remove(portIniPath)
+	prepareClientDataFiles(tmpDir, acc, cfgNewPort)
+	if portInit, err := os.ReadFile(portIniPath); err != nil || strings.TrimSpace(string(portInit)) != "20999" {
+		t.Fatalf("Data\\port.ini khi chưa có phải được khởi tạo 20999: got=%q, err=%v", string(portInit), err)
 	}
 	lockPath := filepath.Join(tmpDir, "Data", "Login", "hero_nro_sv2")
 	lockRaw, err := os.ReadFile(lockPath)

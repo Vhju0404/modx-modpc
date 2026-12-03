@@ -2,14 +2,18 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"modx/hteam-modpc/src/account"
+	"modx/hteam-modpc/src/crypto"
 	"modx/hteam-modpc/src/upskh"
 )
 
@@ -47,9 +51,9 @@ func TestAppEndToEndIntegration(t *testing.T) {
 		t.Fatalf("ExecuteCustomCommand sai: hist=%v err=%v", hist, err)
 	}
 
-	worker := app.StartUpSKH(upskh.DefaultConfig(0))
-	if worker.MapID != upskh.MapTraiDat || len(app.ListActiveUpSKH()) != 1 {
-		t.Fatalf("StartUpSKH sai: %+v", worker)
+	worker, err := app.StartUpSKH(upskh.DefaultConfig(0))
+	if err != nil || worker.MapID != upskh.MapTraiDat || len(app.ListActiveUpSKH()) != 1 {
+		t.Fatalf("StartUpSKH sai: worker=%+v err=%v", worker, err)
 	}
 	app.StopAllUpSKH()
 	if len(app.ListActiveUpSKH()) != 0 {
@@ -116,5 +120,134 @@ func TestRestartSocketServerSyncsPortAndLocalAddr(t *testing.T) {
 	wantAddr2 := fmt.Sprintf("192.168.1.50:%d", port2)
 	if cfg2.LocalAddr != wantAddr2 {
 		t.Fatalf("đổi cổng không giữ host LAN cũ: got=%q want=%q", cfg2.LocalAddr, wantAddr2)
+	}
+}
+
+func TestStopAllCommandStopsUpSKH(t *testing.T) {
+	app := NewApp(t.TempDir())
+	if err := app.initCoreServices(0, false); err != nil {
+		t.Fatalf("initCoreServices thất bại: %v", err)
+	}
+	defer app.shutdownCoreServices()
+
+	conn, err := net.DialTimeout("tcp", app.GetSocketStatus().Address, time.Second)
+	if err != nil {
+		t.Fatalf("kết nối client giả thất bại: %v", err)
+	}
+	defer conn.Close()
+	r := bufio.NewReader(conn)
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	hsLine, err := r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("đọc handshake lỗi: %v", err)
+	}
+	if decoded, _ := crypto.DecodeUTF8Hex(hsLine); decoded != "sessionID 1" {
+		t.Fatalf("handshake sai: %q", decoded)
+	}
+
+	if _, err := app.StartUpSKH(upskh.DefaultConfig(0)); err != nil {
+		t.Fatalf("StartUpSKH(0) lỗi: %v", err)
+	}
+	if _, err := app.SendSocketCommand(0, "  stopall  "); err != nil {
+		t.Fatalf("SendSocketCommand(0, stopall) lỗi: %v", err)
+	}
+	if len(app.ListActiveUpSKH()) != 0 {
+		t.Fatalf("stopall cho session 0 phải dừng worker 0, còn %d", len(app.ListActiveUpSKH()))
+	}
+
+	if _, err := app.StartUpSKH(upskh.DefaultConfig(1)); err != nil {
+		t.Fatalf("StartUpSKH(1) lỗi: %v", err)
+	}
+	if _, err := app.ExecuteCustomCommand(1, "hs\nSTOPALL"); err != nil {
+		t.Fatalf("ExecuteCustomCommand(1, hs\\nSTOPALL) lỗi: %v", err)
+	}
+	if len(app.ListActiveUpSKH()) != 0 {
+		t.Fatalf("STOPALL nhiều dòng cho session 1 phải dừng worker 1, còn %d", len(app.ListActiveUpSKH()))
+	}
+
+	// Gửi stopall riêng session 1 không được giết worker 0 đang phục vụ toàn dàn.
+	if _, err := app.StartUpSKH(upskh.DefaultConfig(0)); err != nil {
+		t.Fatalf("StartUpSKH(0) lần 2 lỗi: %v", err)
+	}
+	if _, err := app.SendSocketCommand(1, "stopall"); err != nil {
+		t.Fatalf("SendSocketCommand(1, stopall) lỗi: %v", err)
+	}
+	if active := app.ListActiveUpSKH(); len(active) != 1 || active[0].SessionID != 0 {
+		t.Fatalf("stopall riêng session 1 không được tắt worker 0: %+v", active)
+	}
+	app.StopAllUpSKH()
+}
+
+func TestSaveSettingsSyncsPortIni(t *testing.T) {
+	app := NewApp(t.TempDir())
+	if err := app.initCoreServices(0, false); err != nil {
+		t.Fatalf("initCoreServices thất bại: %v", err)
+	}
+	defer app.shutdownCoreServices()
+
+	cfg, err := app.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings lỗi: %v", err)
+	}
+	cfg.LocalAddr = "127.0.0.1:20888"
+	if err := app.SaveSettings(cfg); err != nil {
+		t.Fatalf("SaveSettings lỗi: %v", err)
+	}
+	raw, err := os.ReadFile(app.paths.PortFile)
+	if err != nil || strings.TrimSpace(string(raw)) != "20888" {
+		t.Fatalf("SaveSettings phải đồng bộ Data/port.ini = 20888, nhận %q (err=%v)", string(raw), err)
+	}
+}
+
+func TestSaveSettingsSyncsCaptchaFilesAndBroadcastsReload(t *testing.T) {
+	app := NewApp(t.TempDir())
+	if err := app.initCoreServices(0, false); err != nil {
+		t.Fatalf("initCoreServices thất bại: %v", err)
+	}
+	defer app.shutdownCoreServices()
+
+	conn, err := net.DialTimeout("tcp", app.GetSocketStatus().Address, time.Second)
+	if err != nil {
+		t.Fatalf("kết nối client giả thất bại: %v", err)
+	}
+	defer conn.Close()
+	r := bufio.NewReader(conn)
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := r.ReadString('\n'); err != nil {
+		t.Fatalf("đọc handshake lỗi: %v", err)
+	}
+
+	cfg, err := app.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings lỗi: %v", err)
+	}
+	cfg.CaptchaAutoSolve = true
+	cfg.CaptchaURL = "http://127.0.0.1:8000/api/solve-text"
+	cfg.CaptchaAPIKey = "ab_11112222333344445555666677778888"
+	if err := app.SaveSettings(cfg); err != nil {
+		t.Fatalf("SaveSettings lỗi: %v", err)
+	}
+
+	gotURL, _ := os.ReadFile(filepath.Join(app.paths.DataDir, "captcha_url.ini"))
+	gotKey, _ := os.ReadFile(filepath.Join(app.paths.DataDir, "captcha_api.ini"))
+	gotAuto, _ := os.ReadFile(filepath.Join(app.paths.DataDir, "captcha_auto.ini"))
+	if strings.TrimSpace(string(gotURL)) != cfg.CaptchaURL {
+		t.Fatalf("captcha_url.ini sai: got=%q want=%q", string(gotURL), cfg.CaptchaURL)
+	}
+	if strings.TrimSpace(string(gotKey)) != cfg.CaptchaAPIKey {
+		t.Fatalf("captcha_api.ini sai: got=%q want=%q", string(gotKey), cfg.CaptchaAPIKey)
+	}
+	if strings.TrimSpace(string(gotAuto)) != "1" {
+		t.Fatalf("captcha_auto.ini sai: got=%q want=\"1\"", string(gotAuto))
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	line, err := r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("client không nhận lệnh captcha_reload: %v", err)
+	}
+	decoded, _ := crypto.DecodeUTF8Hex(line)
+	if decoded != "captcha_reload" {
+		t.Fatalf("lệnh broadcast sai: got=%q want=\"captcha_reload\"", decoded)
 	}
 }

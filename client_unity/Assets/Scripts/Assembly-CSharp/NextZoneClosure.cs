@@ -30,9 +30,11 @@ internal void Invoke() {
     if (TileMap.zoneID != nextZoneId) {
       int mapIdNow = TileMap.mapID;
       Char ch = Char.GetChar();
-      if (mapIdNow != ch.cID + 0x15) {
+      if (ch != null && mapIdNow != ch.planet + 0x15) {
         Service svc = Service.GetInstance();
-        svc.requestItemInfo(nextZoneId, unchecked((int)unchecked((int)0xffffffff)));
+        if (svc != null) {
+          svc.requestItemInfo(nextZoneId, unchecked((int)unchecked((int)0xffffffff)));
+        }
         return;
       }
     }

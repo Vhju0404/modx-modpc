@@ -16,6 +16,7 @@ func SetWindowTitle(_ uintptr, _ string) bool       { return false }
 func GetWindowRect(_ uintptr) (Rect, bool)          { return Rect{}, false }
 func MoveWindowRect(_ uintptr, _, _, _, _ int) bool { return false }
 func IsWindowVisible(_ uintptr) bool                { return false }
+func IsGameProcessAlive(_ uint32) bool              { return false }
 func ScreenBounds() (int, int)                      { return 1920, 1080 }
 
 func FindGameWindows(_ string) ([]uintptr, error) {

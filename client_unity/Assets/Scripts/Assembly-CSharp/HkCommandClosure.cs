@@ -39,26 +39,11 @@ internal void InvokeCommand1() {
     }
 }
 
-// RVA: 0x19E670 Offset: 0x19D270 VA: 0x1019E670
-internal void InvokeCommand2() {
-    owner.WorkerThreadLoop();
-}
-
-// RVA: 0x19E700 Offset: 0x19D300 VA: 0x1019E700
-internal void InvokeCommand3() {
-    owner.PatrolThreadLoop();
-}
-
 // RVA: 0x174350 Offset: 0x172F50 VA: 0x10174350
 public HkCommandClosure() {
     int uStack00000008;
   uStack00000008 = 0;
   return;
-}
-
-// RVA: 0x19E730 Offset: 0x19D330 VA: 0x1019E730
-internal void InvokeCommand4() {
-    owner.GuardThreadLoop(4);
 }
 
 // RVA: 0x19E820 Offset: 0x19D420 VA: 0x1019E820
@@ -443,6 +428,7 @@ internal void InvokeCommand5() {
         } while (true);
         goto LAB_101a1b51;
         }
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Chưa lưu đồ cũ bằng item_cold!", 0);
         return;
     }
     if (commandText.Equals("tdchar"))
@@ -576,25 +562,21 @@ internal void InvokeCommand5() {
             }
             if (commandText.StartsWith("tcp://"))
             {
-                GameSocketClient client = GameSocketClient.instanceAlt;
-                client.WaitLoop();
                 string s2 = commandText.Replace("//", "");
                 string[] parts = s2.Split(':');
+                int port;
+                if (parts.Length != 3 || string.IsNullOrEmpty(parts[1].Trim()) || parts[1].IndexOf('/') >= 0
+                    || !int.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port)
+                    || port < 1 || port > 65535)
+                {
+                    goto LAB_101a1b4c;
+                }
+                GameSocketClient client = GameSocketClient.instanceAlt;
+                if (client != null) client.WaitLoop();
                 InfoMe mgr = GameScr.ds_hvx;
-                if (parts.Length < 2)
-                {
-                    goto LAB_101a1b4c;
-                }
-                string p1 = parts[1];
-                if (parts.Length < 3)
-                {
-                    goto LAB_101a1b4c;
-                }
-                string msg = string.Concat("Đang kết nối đến ", p1, " port ", parts[2]);
-                mgr.HandleSystemMessage(msg, 0);
-                client = GameSocketClient.instanceAlt;
-                int port = int.Parse(parts[2]);
-                client.DispatchMessage(parts[1], port);
+                if (mgr != null) mgr.HandleSystemMessage(string.Concat("Đang kết nối đến ", parts[1], " port ", parts[2]), 0);
+                if (client != null) client.DispatchMessage(parts[1], port);
+                return;
             }
             if (commandText.Equals("autoxhp"))
             {
@@ -662,15 +644,20 @@ internal void InvokeCommand5() {
             }
             else if (commandText.Equals("stopflag"))
             {
-                Action cb = callback;
-                if (cb == null)
+                if (DelayTimerManager.instance.HasTimer(AutoController.timerAutoUseItem))
                 {
-                    cb = new Action(InvokeCommand1);
-                    callback = cb;
+                    DelayTimerManager.instance.RemoveTimer(AutoController.timerAutoUseItem);
                 }
-                DelayTimerManager.instance.ScheduleTimer(AutoController.timerAutoUseItem, 1000f, cb);
+                else
+                {
+                    Action cb = callback ?? (callback = new Action(InvokeCommand1));
+                    DelayTimerManager.instance.ScheduleTimer(AutoController.timerAutoUseItem, 1000f, cb);
+                }
+                if (GameScr.ds_hvx != null)
+                {
+                    GameScr.ds_hvx.HandleSystemMessage(string.Concat("Tự Tắt Cờ\n", DelayTimerManager.instance.HasTimer(AutoController.timerAutoUseItem) ? "[Status: ON]" : "[Status: OFF]"), 0);
+                }
                 return;
-                goto LAB_101a1b51;
             }
             else if (commandText.StartsWith("gtnrd "))
             {
@@ -819,9 +806,8 @@ internal void InvokeCommand5() {
                     return;
                 }
                 Service svc = Service.GetInstance();
-                svc.chatPublic(sub);
+                if (svc != null) svc.chatPublic(sub);
                 return;
-                goto LAB_101a1b51;
             }
             else if (commandText.StartsWith("gomap "))
             {
@@ -998,6 +984,7 @@ internal void InvokeCommand5() {
             }
             else
             {
+                AutoController.SendCmdErr(eu_jkd, commandText, "Lenh khong ho tro");
                 return;
             }
         }
@@ -1055,50 +1042,14 @@ internal void InvokeCommand5() {
     return;
     goto LAB_101a1b51;
     LAB_101a1b4c:
+    AutoController.SendCmdErr(eu_jkd, commandText, "Sai cu phap hoac thieu tham so");
     return;
     LAB_101a1b51:
     return;
-    } catch {
+    } catch (Exception ex) {
+        AutoController.SendCmdErr(eu_jkd, commandText, ex.Message);
         return;
     }
-}
-
-// RVA: 0x19E760 Offset: 0x19D360 VA: 0x1019E760
-internal void InvokeCommand6() {
-    if (string.IsNullOrEmpty(commandText) || owner == null) return;
-    string[] parts = commandText.Split(' ');
-    int val;
-    if (parts.Length >= 2 && int.TryParse(parts[1], out val))
-    {
-        owner.ChaseThreadLoop(val);
-    }
-}
-
-// RVA: 0x19E6A0 Offset: 0x19D2A0 VA: 0x1019E6A0
-internal void InvokeCommand7() {
-    if (string.IsNullOrEmpty(commandText) || owner == null) return;
-    string[] parts = commandText.Split(' ');
-    int val;
-    if (parts.Length >= 2 && int.TryParse(parts[1], out val))
-    {
-        owner.MoveThreadLoop(val - 1);
-    }
-}
-
-// RVA: 0x19E7C0 Offset: 0x19D3C0 VA: 0x1019E7C0
-internal void InvokeCommand8() {
-    if (string.IsNullOrEmpty(commandText) || owner == null) return;
-    string[] parts = commandText.Split(' ');
-    int val;
-    if (parts.Length >= 2 && int.TryParse(parts[1], out val))
-    {
-        owner.FollowThreadLoop(val);
-    }
-}
-
-// RVA: 0x19E640 Offset: 0x19D240 VA: 0x1019E640
-internal void InvokeCommand9() {
-    owner.MoveThreadLoop(0);
 }
 }
 

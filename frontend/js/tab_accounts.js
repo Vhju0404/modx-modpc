@@ -16,11 +16,17 @@ window.AccountsTab = (() => {
   }
 
   async function loadSettings() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    pendingReloadList = false;
     const cfg = await api().GetSettings();
     applySettingsToForm(cfg);
   }
 
   function applySettingsToForm(cfg) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    pendingReloadList = false;
     document.getElementById("chk-hide-user").checked = !!cfg.hideUsername;
     document.getElementById("chk-hide-proxy").checked = !!cfg.hideProxy;
 
@@ -36,7 +42,7 @@ window.AccountsTab = (() => {
     }
 
     document.getElementById("cfg-zoom").value = cfg.zoomLevel || "-1";
-    document.getElementById("cfg-fps").value = cfg.fps || "30";
+    document.getElementById("cfg-fps").value = cfg.fps || "60";
     document.getElementById("cfg-graphic").value = cfg.graphicLevel || "-1";
 
     const proxySel = document.getElementById("cfg-proxy-mode");
@@ -55,7 +61,11 @@ window.AccountsTab = (() => {
     document.getElementById("cfg-local-addr").value = cfg.localAddr || "127.0.0.1:20177";
     document.getElementById("cfg-ngrok-en").checked = !!cfg.ngrokEnabled;
     document.getElementById("cfg-ngrok-addr").value = cfg.ngrokAddr || "0.tcp.ap.ngrok.io:20177";
+    document.getElementById("cfg-captcha-auto").checked = !!cfg.captchaAutoSolve;
+    document.getElementById("cfg-captcha-url").value = cfg.captchaUrl || "";
+    document.getElementById("cfg-captcha-key").value = cfg.captchaApiKey || "";
     toggleConfigBody(cfg.expandConfig !== false);
+    updateSocketWarning();
   }
 
   function collectSettingsFromForm() {
@@ -83,13 +93,76 @@ window.AccountsTab = (() => {
       ngrokAddr: document.getElementById("cfg-ngrok-addr").value.trim(),
       expandConfig: !document.getElementById("config-body").classList.contains("hidden"),
       exeName: document.getElementById("cfg-exename").value.trim() || "ModX_",
+      captchaAutoSolve: document.getElementById("cfg-captcha-auto").checked,
+      captchaUrl: document.getElementById("cfg-captcha-url").value.trim(),
+      captchaApiKey: document.getElementById("cfg-captcha-key").value.trim(),
     };
+  }
+
+  function normalizeHostPort(raw, defaultPort = 20177) {
+    const s = String(raw || "").trim().toLowerCase();
+    if (!s) return "";
+    let host = s;
+    let port = defaultPort;
+    if (s.startsWith("[")) {
+      const endBracket = s.indexOf("]");
+      if (endBracket !== -1) {
+        host = s.slice(1, endBracket);
+        const rest = s.slice(endBracket + 1);
+        if (rest.startsWith(":")) {
+          const p = parseInt(rest.slice(1), 10);
+          if (!Number.isNaN(p) && p > 0) port = p;
+        }
+      }
+    } else {
+      const firstColon = s.indexOf(":");
+      const lastColon = s.lastIndexOf(":");
+      if (firstColon !== -1 && firstColon === lastColon) {
+        host = s.slice(0, lastColon).trim();
+        const p = parseInt(s.slice(lastColon + 1), 10);
+        if (!Number.isNaN(p) && p > 0) port = p;
+      }
+    }
+    if (host === "localhost" || host === "::1") host = "127.0.0.1";
+    return host ? `${host}:${port}` : "";
+  }
+
+  function validateSocketTargets(cfg) {
+    const warnings = [];
+    const ngrokRaw = (cfg.ngrokAddr || "").trim();
+    if (cfg.ngrokEnabled) {
+      if (!ngrokRaw || ngrokRaw.toLowerCase() === "0.tcp.ap.ngrok.io:20177") {
+        warnings.push("Ngrok / Server đang bật nhưng vẫn dùng địa chỉ mẫu (0.tcp.ap.ngrok.io:20177) hoặc để trống.");
+      }
+    }
+    if (cfg.localEnabled && cfg.ngrokEnabled) {
+      const localNorm = normalizeHostPort(cfg.localAddr || "127.0.0.1:20177");
+      const ngrokNorm = normalizeHostPort(ngrokRaw);
+      if (localNorm && ngrokNorm && localNorm === ngrokNorm) {
+        warnings.push(`Socket Local và Ngrok cùng trỏ về ${localNorm} — dễ gây trùng kết nối.`);
+      }
+    }
+    return warnings;
+  }
+
+  function updateSocketWarning() {
+    const box = document.getElementById("cfg-socket-warn");
+    if (!box) return;
+    const warnings = validateSocketTargets(collectSettingsFromForm());
+    if (warnings.length > 0) {
+      box.textContent = "⚠ " + warnings.join(" ");
+      box.classList.remove("hidden");
+    } else {
+      box.textContent = "";
+      box.classList.add("hidden");
+    }
   }
 
   function scheduleSaveSettings(reloadList = false) {
     pendingReloadList = pendingReloadList || reloadList;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
+      saveTimer = null;
       const shouldReload = pendingReloadList;
       pendingReloadList = false;
       try {
@@ -207,6 +280,21 @@ window.AccountsTab = (() => {
     document.getElementById("btn-launch-selected").onclick = () => runLaunch("selected");
     document.getElementById("btn-launch-all").onclick = () => runLaunch("all");
     document.getElementById("btn-launch-range").onclick = () => runLaunch("range");
+    document.getElementById("btn-launch-cancel").onclick = async () => {
+      try {
+        const ok = await api().CancelLaunch();
+        if (ok) toast("Đang dừng quá trình mở dàn...");
+      } catch (err) { toast(formatErr(err), "err"); }
+    };
+  }
+
+  function setLaunchingState(launching) {
+    for (const id of ["btn-launch-selected", "btn-launch-all", "btn-launch-range", "btn-reset-ids"]) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = launching;
+    }
+    const cancelBtn = document.getElementById("btn-launch-cancel");
+    if (cancelBtn) cancelBtn.classList.toggle("hidden", !launching);
   }
 
   function bindConfigEvents() {
@@ -229,27 +317,93 @@ window.AccountsTab = (() => {
       "cfg-size-custom", "cfg-zoom", "cfg-fps", "cfg-graphic",
       "cfg-proxy-custom", "cfg-exename", "cfg-local-en", "cfg-local-addr",
       "cfg-ngrok-en", "cfg-ngrok-addr",
+      "cfg-captcha-auto", "cfg-captcha-url", "cfg-captcha-key",
     ];
     for (const id of ids) {
       const el = document.getElementById(id);
-      el.addEventListener("change", () => scheduleSaveSettings(false));
+      const isSocketField = id.startsWith("cfg-local-") || id.startsWith("cfg-ngrok-");
+      const isCaptchaInput = id === "cfg-captcha-url" || id === "cfg-captcha-key";
+      el.addEventListener("change", () => {
+        if (isSocketField) updateSocketWarning();
+        if (isCaptchaInput) setCaptchaCheckStatus("", "");
+        scheduleSaveSettings(false);
+      });
       if (el.tagName === "INPUT" && el.type === "text") {
-        el.addEventListener("input", () => scheduleSaveSettings(false));
+        el.addEventListener("input", () => {
+          if (isSocketField) updateSocketWarning();
+          if (isCaptchaInput) setCaptchaCheckStatus("", "");
+          scheduleSaveSettings(false);
+        });
       }
+    }
+
+    const checkBtn = document.getElementById("btn-check-captcha-key");
+    if (checkBtn) {
+      checkBtn.onclick = () => checkCaptchaKeyNow();
+    }
+  }
+
+  function setCaptchaCheckStatus(kind, text, titleText = "") {
+    const el = document.getElementById("cfg-captcha-status");
+    if (!el) return;
+    el.classList.remove("ok", "err", "wait", "hidden");
+    if (!text) {
+      el.textContent = "";
+      el.title = "";
+      el.classList.add("hidden");
+      return;
+    }
+    el.textContent = text;
+    el.title = titleText || text;
+    el.classList.add(kind || "wait");
+  }
+
+  async function checkCaptchaKeyNow() {
+    const btn = document.getElementById("btn-check-captcha-key");
+    const rawUrl = document.getElementById("cfg-captcha-url").value.trim();
+    const rawKey = document.getElementById("cfg-captcha-key").value.trim();
+    if (btn) btn.disabled = true;
+    setCaptchaCheckStatus("wait", "Đang kiểm tra...");
+    try {
+      const res = await api().CheckCaptchaKey(rawUrl, rawKey);
+      const summary = res.detail ? `${res.message} · ${res.detail}` : (res.message || "Không rõ kết quả");
+      if (res.alive) {
+        setCaptchaCheckStatus("ok", `✓ ${summary}`, summary);
+        toast(`Captcha: ${summary}`, "ok");
+      } else {
+        setCaptchaCheckStatus("err", `✕ ${summary}`, summary);
+        toast(`Captcha: ${summary}`, "err");
+      }
+    } catch (err) {
+      const msg = formatErr(err);
+      setCaptchaCheckStatus("err", `✕ ${msg}`, msg);
+      toast(msg, "err");
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
   async function runLaunch(mode) {
+    if (mode === "selected" && selectedIds.size === 0) {
+      return toast("Hãy chọn ít nhất 1 tài khoản để mở", "err");
+    }
+    setLaunchingState(true);
     try {
       clearTimeout(saveTimer);
+      saveTimer = null;
       const shouldReload = pendingReloadList;
       pendingReloadList = false;
-      await api().SaveSettings(collectSettingsFromForm());
+      const cfg = collectSettingsFromForm();
+      updateSocketWarning();
+      const sockWarnings = validateSocketTargets(cfg);
+      if (sockWarnings.length > 0) {
+        toast(`Cảnh báo Socket: ${sockWarnings[0]}`, "err");
+      }
+      await api().SaveSettings(cfg);
       if (shouldReload) await refreshAccounts();
       let report;
       if (mode === "selected") {
         const ids = [...selectedIds].sort((a, b) => a - b);
-        if (ids.length === 0) return toast("Hãy chọn ít nhất 1 tài khoản để mở", "err");
         toast(`Đang mở ${ids.length} tài khoản...`);
         report = await api().LaunchSelected(ids);
       } else if (mode === "all") {
@@ -262,9 +416,15 @@ window.AccountsTab = (() => {
         report = await api().LaunchRange(fromId, toId);
       }
       const errNote = report.errors && report.errors.length ? ` · Lỗi: ${report.errors[0]}` : "";
-      toast(`Đã mở ${report.launched} cửa sổ (bỏ qua đang chạy: ${report.skipped})${errNote}`, report.errors?.length ? "err" : "ok");
+      if (report.cancelled) {
+        toast(`Đã dừng mở dàn (${report.launched} đã mở, bỏ qua: ${report.skipped})${errNote}`, report.errors?.length ? "err" : "info");
+      } else {
+        toast(`Đã mở ${report.launched} cửa sổ (bỏ qua đang chạy: ${report.skipped})${errNote}`, report.errors?.length ? "err" : "ok");
+      }
     } catch (err) {
       toast(formatErr(err), "err");
+    } finally {
+      setLaunchingState(false);
     }
   }
 

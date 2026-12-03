@@ -147,11 +147,13 @@ func TestLiveTelemetryAndBossAutoRally(t *testing.T) {
 
 	stateLine := "STATE|hero_sv7|80|Núi khỉ vàng|3|1413665|1413665|1194520|1194520|43944028190|7|60"
 	_, _ = c1.Write([]byte(crypto.EncodeUTF8Hex(stateLine) + "\n"))
+	stateLine2 := "STATE|buddy_sv7|5|Đảo Kamê|1|1000000|1000000|500000|500000|10000000|7|60"
+	_, _ = c2.Write([]byte(crypto.EncodeUTF8Hex(stateLine2) + "\n"))
 
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		st := srv.Status()
-		if len(st.Sessions) == 2 && st.Sessions[0].CharName == "hero_sv7" && st.Sessions[0].MapID == 80 {
+		if len(st.Sessions) == 2 && st.Sessions[0].CharName == "hero_sv7" && st.Sessions[0].MapID == 80 && st.Sessions[1].ServerIndex == 7 {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)

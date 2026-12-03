@@ -120,15 +120,27 @@ window.UpSKHAndAboutTab = (() => {
       const url = document.getElementById("update-url").value.trim();
       try {
         await api().SaveUpdateURL(url);
-        toast("Đã lưu đường dẫn cập nhật vào Data/update.ini", "ok");
+        if (!url) {
+          document.getElementById("update-bar").style.width = "0%";
+          document.getElementById("update-msg").textContent = "Chế độ Local — chưa cấu hình URL cập nhật HTTPS.";
+          toast("Đã xóa URL cập nhật (chế độ Local)", "ok");
+        } else {
+          toast("Đã lưu đường dẫn cập nhật vào Data/update.ini", "ok");
+        }
       } catch (err) { toast(formatErr(err), "err"); }
     };
 
     document.getElementById("btn-run-update").onclick = async () => {
+      const url = document.getElementById("update-url").value.trim();
+      if (!url) {
+        document.getElementById("update-bar").style.width = "0%";
+        document.getElementById("update-msg").textContent = "Đang chạy chế độ Local — chưa cấu hình URL cập nhật HTTPS.";
+        toast("Đang chạy chế độ Local (chưa cấu hình URL cập nhật)", "err");
+        return;
+      }
       const btn = document.getElementById("btn-run-update");
       btn.disabled = true;
       try {
-        const url = document.getElementById("update-url").value.trim();
         const files = await api().StartUpdate(url);
         toast(`Cập nhật thành công (${files} tệp)`, "ok");
       } catch (err) {
@@ -152,15 +164,22 @@ window.UpSKHAndAboutTab = (() => {
       ["Trang chủ MOD X · H TEAM", brand.website],
       ["Hướng dẫn sử dụng", brand.guideUrl],
       ["Báo lỗi & Hỗ trợ", brand.supportUrl],
-    ];
+    ].filter(([, u]) => u && u.trim());
     const linkHost = document.getElementById("brand-links");
     linkHost.innerHTML = "";
-    for (const [label, url] of links) {
-      const btn = document.createElement("button");
-      btn.className = "btn btn-sm";
-      btn.textContent = label;
-      btn.onclick = () => api().OpenExternalURL(url).catch((e) => toast(formatErr(e), "err"));
-      linkHost.appendChild(btn);
+    if (links.length === 0) {
+      const localNote = document.createElement("span");
+      localNote.className = "muted";
+      localNote.textContent = "Chế độ chạy nội bộ (Local / Offline) — không dùng liên kết ngoài.";
+      linkHost.appendChild(localNote);
+    } else {
+      for (const [label, url] of links) {
+        const btn = document.createElement("button");
+        btn.className = "btn btn-sm";
+        btn.textContent = label;
+        btn.onclick = () => api().OpenExternalURL(url).catch((e) => toast(formatErr(e), "err"));
+        linkHost.appendChild(btn);
+      }
     }
 
     const paths = await api().GetAppPaths();
@@ -170,7 +189,11 @@ window.UpSKHAndAboutTab = (() => {
       <div><strong>Tệp game NRO:</strong> ${escapeHtml(paths.gameExe)}</div>
     `;
 
-    document.getElementById("update-url").value = await api().GetUpdateURL();
+    const savedUrl = (await api().GetUpdateURL()) || "";
+    document.getElementById("update-url").value = savedUrl;
+    if (!savedUrl) {
+      document.getElementById("update-msg").textContent = "Chế độ Local — sẵn sàng (hoặc nhập URL HTTPS để cập nhật).";
+    }
     await refreshLogs();
   }
 

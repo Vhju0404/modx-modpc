@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -15,7 +16,7 @@ using System.Threading;
 using UnityEngine;
 
 
-public class AutoController : ICommandHandler, ITextListener // TypeDefIndex
+public partial class AutoController : ICommandHandler, ITextListener // TypeDefIndex
 {
 // Fields
 public static AutoController instance = new AutoController(); // 0x0
@@ -137,85 +138,6 @@ public bool IsTargetValid(int a) {
     }
     return false;
 }
-
-// RVA: 0x198580 Offset: 0x197180 VA: 0x10198580
-public void WorkerThreadLoop() {
-    isCommandBusy = true;
-    try {
-        if (AutoCombatModule.instance.GetSkillByIndex(14) != null)
-        {
-            return;
-        }
-        Char ch = Char.GetChar();
-        if (ch == null || ch.arrItemBag == null)
-        {
-            return;
-        }
-        if (ch.myskill != null && GameScr.getNpcTask() != null)
-        {
-            GameScr.getNpcTask().UseSkill(null, false);
-        }
-        if (GameCanvas.panel != null)
-        {
-            GameCanvas.panel.stringArray_lzg = null;
-        }
-        Item target = null;
-        for (int i = 0; i < ch.arrItemBag.Length; i++)
-        {
-            Item item = ch.arrItemBag[i];
-            if (item != null && item.template != null && (item.template.id == 0xc2 || item.template.id == 0xc1))
-            {
-                target = item;
-                break;
-            }
-        }
-        if (target != null)
-        {
-            Service.GetInstance().useItem(0, 1, (sbyte)(target.indexUI & 0xff), -1);
-        }
-        int timeout = 1000;
-        while (GameCanvas.panel.stringArray_lzg == null)
-        {
-            Thread.Sleep(10);
-            timeout--;
-            if (timeout < 1)
-            {
-                return;
-            }
-        }
-        Service.blockCheckController = true;
-        checkReplied = true;
-        Service.GetInstance().setLockInventory(0);
-        int waited = 0;
-        while (waited < 300 && checkReplied)
-        {
-            Thread.Sleep(10);
-            waited++;
-        }
-        Thread.Sleep(2000);
-        HandleMenuCommand(0x73);
-        if (AutoRecallSettings.instance.kb_jhm.value)
-        {
-            ShowNoTargetMessage();
-        }
-        Thread.Sleep(0x44c);
-        Service.GetInstance().sendAction(7);
-        for (int j = 300; j > 0; j--)
-        {
-            Thread.Sleep(10);
-            HandleMenuCommand(0x73);
-        }
-    }
-    finally {
-        // Binary: finally thunk 0x10002D00 (timeout/exception paths) and the inlined
-        // finally copy at the shared exit block 0x1019896b (skill-14 return + 300-loop
-        // exit, sendCheckController at 0x10198994). Reverts round-20 F-C1, which deleted
-        // the tail send on the basis of a buggy single-base E8 census.
-        isCommandBusy = false;
-        Service.blockCheckController = false;
-        Service.GetInstance().sendCheckController();
-    }
-}
 // RVA: 0x199970 Offset: 0x198570 VA: 0x10199970
 public string ConvertToHex(string a) {
     StringBuilder builder = new StringBuilder();
@@ -267,18 +189,18 @@ public bool LoadAutoItemList(string a) {
     }
     if (a.StartsWith("autospl_"))
     {
-        try
+        string[] parts = a.Split('_');
+        int value1, value2;
+        if (parts.Length != 3
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out value1)
+            || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out value2))
         {
+            return false;
+        }
         if (stringSet_jqq.Count != 0)
         {
-            string[] parts = a.Split('_');
-            int value1 = int.Parse(parts[1]);
-            int value2 = int.Parse(parts[2]);
             autoUpgradeRunning = true;
-            if (coroutine_jpe != null)
-            {
-                return true;
-            }
+            if (coroutine_jpe != null) return true;
             HkUpgradeItemCoroutine routine = new HkUpgradeItemCoroutine(0);
             routine.maxPowerRequire = value1;
             routine.owner = this;
@@ -286,10 +208,8 @@ public bool LoadAutoItemList(string a) {
             coroutine_jpe = Main.main.StartCoroutine(routine);
             return true;
         }
-        GameScr.ds_hvx.HandleSystemMessage("Danh Sách Item Auto Trống!", 0);
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Danh Sách Item Auto Trống!", 0);
         return true;
-        }
-        catch (Exception) { return true; }
     }
     if (a.Equals("clanimage"))
     {
@@ -304,7 +224,7 @@ public bool LoadAutoItemList(string a) {
     }
     if (a.Equals("akv"))
     {
-        TimeUtils.RunActionDelayed(new Action(AttackThreadLoop));
+        StartAkvLoop();
         return true;
     }
     if (a.Equals("gb"))
@@ -477,162 +397,186 @@ public bool LoadAutoItemList(string a) {
     }
     if (lower.Equals("fn"))
     {
-        try
-        {
-        Socks5Session.GetInstance().SendMessageQueued(new Message((sbyte)-39));
+        Socks5Session sess = Socks5Session.GetInstance();
+        if (sess != null) sess.SendMessageQueued(new Message((sbyte)-39));
         return true;
-        }
-        catch (Exception) { return true; }
     }
     if (lower.StartsWith("nrd"))
     {
-        try
-        {
         string[] parts = lower.Substring(3).Split('_');
-        nrdX = int.Parse(parts[0]);
-        nrdY = int.Parse(parts[1]);
-        GameScr.ds_hvx.HandleSystemMessage(string.Concat("NRD: ", nrdX.ToString(), "sk", nrdY.ToString()), 0);
-        return true;
+        int star, zone;
+        if (parts.Length != 2
+            || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out star)
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out zone))
+        {
+            return false;
         }
-        catch (Exception) { return true; }
+        nrdX = star;
+        nrdY = zone;
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(string.Concat("NRD: ", nrdX.ToString(), "sk", nrdY.ToString()), 0);
+        return true;
     }
     if (lower.StartsWith("dctt"))
     {
-        try
+        long limit;
+        if (!long.TryParse(lower.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit <= 0L)
         {
-        hpLimit = long.Parse(lower.Substring(4));
-        GameScr.ds_hvx.HandleSystemMessage(string.Concat("Giới hạn: ", NinjaUtil.getDate2(hpLimit), "HP"), 0);
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        hpLimit = limit;
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(string.Concat("Giới hạn: ", NinjaUtil.getDate2(hpLimit), "HP"), 0);
+        return true;
     }
     if (lower.StartsWith("k"))
     {
-        try
+        int zone;
+        if (!int.TryParse(lower.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out zone))
         {
-        Service.GetInstance().requestItemInfo(int.Parse(lower.Substring(1)), -1);
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        Service svc = Service.GetInstance();
+        if (svc != null) svc.requestItemInfo(zone, -1);
+        return true;
     }
     if (lower.StartsWith("gm"))
     {
-        try
+        int mapId;
+        if (!int.TryParse(lower.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out mapId))
         {
-        AutoMapEngine.instance.goToMap(int.Parse(lower.Substring(2)));
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        if (AutoMapEngine.instance != null) AutoMapEngine.instance.goToMap(mapId);
+        return true;
     }
     if (lower.StartsWith("s"))
     {
-        try
+        int spd;
+        if (!int.TryParse(lower.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out spd))
         {
-        moveSpeed = int.Parse(lower.Substring(1));
-        GameScr.ds_hvx.HandleSystemMessage(string.Concat("Tốc độ di chuyển: ", moveSpeed.ToString()), 0);
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        moveSpeed = spd;
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(string.Concat("Tốc độ di chuyển: ", moveSpeed.ToString()), 0);
+        return true;
     }
     if (lower.StartsWith("menu"))
     {
-        try
+        sbyte idx;
+        if (!sbyte.TryParse(lower.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture, out idx))
         {
-        Service.GetInstance().confirmMenu(5, sbyte.Parse(lower.Substring(4)));
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        Service svc = Service.GetInstance();
+        if (svc != null) svc.confirmMenu(5, idx);
+        return true;
     }
     if (lower.StartsWith("goto"))
     {
-        try
-        {
         string[] parts = lower.Split('_');
-        Char.GetChar().cx = int.Parse(parts[1]);
-        Char.GetChar().cy = int.Parse(parts[2]);
-        Service.GetInstance().petInfo();
-        return true;
+        int x, y;
+        if (parts.Length != 3 || parts[0] != "goto"
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out x)
+            || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out y))
+        {
+            return false;
         }
-        catch (Exception) { return true; }
+        Char me = Char.GetChar();
+        if (me != null) { me.cx = x; me.cy = y; }
+        Service svc = Service.GetInstance();
+        if (svc != null) svc.petInfo();
+        return true;
     }
     if (lower.StartsWith("gc"))
     {
-        try
-        {
         string[] parts = lower.Split('_');
-        ConvertCoordinates(int.Parse(parts[1]), int.Parse(parts[2]));
-        return true;
+        int x, y;
+        if (parts.Length != 3 || parts[0] != "gc"
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out x)
+            || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out y))
+        {
+            return false;
         }
-        catch (Exception) { return true; }
+        ConvertCoordinates(x, y);
+        return true;
     }
     if (lower.StartsWith("gtm"))
     {
-        try
-        {
         string[] parts = lower.Split('_');
-        int x = int.Parse(parts[1]);
-        int y = int.Parse(parts[2]);
-        int computed = GetComputedValue(x);
-        Char.GetChar().cx = x;
-        Char.GetChar().cy = computed;
-        Service.GetInstance().petInfo();
-        Char.GetChar().cx = x;
-        Char.GetChar().cy = computed + 1;
-        Service.GetInstance().petInfo();
-        Char.GetChar().cx = x;
-        Char.GetChar().cy = y;
-        Service.GetInstance().petInfo();
-        return true;
+        int x, y;
+        if (parts.Length != 3 || parts[0] != "gtm"
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out x)
+            || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out y))
+        {
+            return false;
         }
-        catch (Exception) { return true; }
+        int computed = GetComputedValue(x);
+        Char me = Char.GetChar();
+        Service svc = Service.GetInstance();
+        if (me != null && svc != null)
+        {
+            me.cx = x;
+            me.cy = computed;
+            svc.petInfo();
+            me.cy = computed + 1;
+            svc.petInfo();
+            me.cy = y;
+            svc.petInfo();
+        }
+        return true;
     }
     if (lower.StartsWith("cheatf"))
     {
-        try
+        string num = lower.Substring(6).Replace(',', '.');
+        float val;
+        if (!float.TryParse(num, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out val)
+            || val <= 0f || float.IsNaN(val) || float.IsInfinity(val))
         {
-        Time.timeScale = float.Parse(lower.Substring(6)) / 10f;
-        GameScr.ds_hvx.HandleSystemMessage(string.Concat("Cheat: ", Time.timeScale.ToString()), 0);
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        Time.timeScale = val / 10f;
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(string.Concat("Cheat: ", Time.timeScale.ToString()), 0);
+        return true;
     }
     if (lower.StartsWith("cheat"))
     {
-        try
+        string num = lower.Substring(5).Replace(',', '.');
+        float val;
+        if (!float.TryParse(num, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out val)
+            || val <= 0f || float.IsNaN(val) || float.IsInfinity(val))
         {
-        Time.timeScale = float.Parse(lower.Substring(5));
-        GameScr.ds_hvx.HandleSystemMessage(string.Concat("Cheat: ", Time.timeScale.ToString()), 0);
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        Time.timeScale = val;
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(string.Concat("Cheat: ", Time.timeScale.ToString()), 0);
+        return true;
     }
     if (lower.StartsWith("delay"))
     {
-        try
+        int d;
+        if (!int.TryParse(lower.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out d))
         {
-        guardDelay = int.Parse(lower.Substring(5));
-        return true;
+            return false;
         }
-        catch (Exception) { return true; }
+        guardDelay = d;
+        return true;
     }
     if (lower.StartsWith("tcp://"))
     {
-        try
+        string rest = lower.Substring(6);
+        int colonIdx = rest.LastIndexOf(':');
+        if (colonIdx <= 0 || colonIdx >= rest.Length - 1) return false;
+        string host = rest.Substring(0, colonIdx);
+        string portStr = rest.Substring(colonIdx + 1);
+        int targetPort;
+        if (string.IsNullOrEmpty(host) || host.Contains("/")
+            || !int.TryParse(portStr, NumberStyles.None, CultureInfo.InvariantCulture, out targetPort)
+            || targetPort < 1 || targetPort > 65535)
         {
-        string replaced = lower.Replace("//", "");
-        string[] parts = replaced.Split(':');
-        if (parts.Length >= 3)
-        {
-            int targetPort = int.Parse(parts[2]);
-            if (GameScr.ds_hvx != null)
-            {
-                GameScr.ds_hvx.HandleSystemMessage(string.Concat("Đang kết nối đến ", parts[1], " port ", parts[2]), 0);
-            }
-            GameSocketClient.instanceAlt.ReconnectTo(parts[1], targetPort);
+            return false;
         }
+        if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(string.Concat("Đang kết nối đến ", host, " port ", portStr), 0);
+        if (GameSocketClient.instanceAlt != null) GameSocketClient.instanceAlt.ReconnectTo(host, targetPort);
         return true;
-        }
-        catch (Exception) { return true; }
     }
     return false;
 }
@@ -907,82 +851,6 @@ private Char FindCharByNameOrId(string query) {
     return null;
 }
 
-private void StopAllAutomation() {
-    followActive = false;
-    followTargetQuery = "";
-    meetupActive = false;
-    meetupTargetQuery = "";
-    companionEnabled = false;
-    autoRevive = false;
-    autoLastHit = false;
-    autoEnterNrd = false;
-    nrdEnterPending = false;
-    stunTargetsActive = false;
-    autoUpgradeRunning = false;
-    if (DelayTimerManager.instance != null)
-    {
-        DelayTimerManager.instance.RemoveTimer(timerAutoRevive);
-        DelayTimerManager.instance.RemoveTimer(timerAutoLastHit);
-        DelayTimerManager.instance.RemoveTimer(timerCompanion);
-        DelayTimerManager.instance.RemoveTimer(timerAutoEnterNrd);
-        DelayTimerManager.instance.RemoveTimer(timerStunTargets);
-        DelayTimerManager.instance.RemoveTimer(timerScanBooks);
-        DelayTimerManager.instance.RemoveTimer(timerZoneChange);
-    }
-    if (AutoMapEngine.instance != null)
-    {
-        AutoMapEngine.instance.Close();
-        AutoMapEngine.instance.pathfindAllowed = false;
-    }
-    if (AutoBossModule.instance != null)
-    {
-        if (AutoBossModule.instance.isRunning)
-        {
-            AutoBossModule.instance.perform(5, null);
-        }
-        if (AutoBossModule.instance.flagAutoAttack != null && AutoBossModule.instance.flagAutoAttack.value)
-        {
-            AutoBossModule.instance.flagAutoAttack.value = false;
-            AutoBossModule.instance.perform(2, null);
-        }
-    }
-    if (AutoDailyTaskModule.instance != null && AutoDailyTaskModule.instance.flagEnabled != null && AutoDailyTaskModule.instance.flagEnabled.value)
-    {
-        AutoDailyTaskModule.instance.Done();
-    }
-    if (AutoCombatModule.instance != null && AutoCombatModule.instance.boolSetting_jrf != null)
-    {
-        AutoCombatModule.instance.boolSetting_jrf.value = false;
-    }
-    if (AutoTrainModule.instance != null && AutoTrainModule.instance.boolSetting_juf != null)
-    {
-        AutoTrainModule.instance.boolSetting_juf.value = false;
-        if (AutoTrainModule.instance.gobackState != null && AutoTrainModule.instance.gobackState.kb_jsq != null)
-        {
-            AutoTrainModule.instance.gobackState.kb_jsq.value = false;
-        }
-        AutoTrainModule.instance.perform(2, null);
-    }
-    if (ServerScr.instance != null && ServerScr.instance.vecServer != null)
-    {
-        ServerScr.instance.vecServer.value = false;
-    }
-    if (Main.main != null)
-    {
-        if (coroutine_jox != null) { Main.main.StopCoroutine(coroutine_jox); coroutine_jox = null; }
-        if (coroutine_joy != null) { Main.main.StopCoroutine(coroutine_joy); coroutine_joy = null; }
-        if (coroutine_joz != null) { Main.main.StopCoroutine(coroutine_joz); coroutine_joz = null; }
-        if (coroutine_jpc != null) { Main.main.StopCoroutine(coroutine_jpc); coroutine_jpc = null; }
-        if (coroutine_jpd != null) { Main.main.StopCoroutine(coroutine_jpd); coroutine_jpd = null; }
-        if (coroutine_jpe != null) { Main.main.StopCoroutine(coroutine_jpe); coroutine_jpe = null; }
-        if (coroutine_jpu != null) { Main.main.StopCoroutine(coroutine_jpu); coroutine_jpu = null; }
-    }
-    if (GameScr.ds_hvx != null)
-    {
-        GameScr.ds_hvx.HandleSystemMessage("Đã dừng toàn bộ Auto!", 0);
-    }
-}
-
 private void StartFollowTarget(string targetQuery) {
     string q = targetQuery != null ? targetQuery.Trim() : "";
     if (string.IsNullOrEmpty(q))
@@ -1072,6 +940,7 @@ private void StartMeetup(int mapId, int zoneId, bool followAfter, bool focusBoss
     meetupDeadlineMs = TimeUtils.GetCurrentTimeMillis() + 45000L;
     lastMeetupActionMs = 0;
     meetupActive = true;
+    AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Meetup, focusBoss);
     if (TileMap.mapID != mapId && AutoMapEngine.instance != null)
     {
         AutoMapEngine.instance.goToMap(mapId);
@@ -1086,6 +955,9 @@ private void TickMeetupAndFollow() {
         if (now > meetupDeadlineMs)
         {
             meetupActive = false;
+        }
+        else if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Meetup))
+        {
         }
         else if (TileMap.mapID != meetupMapId)
         {
@@ -1148,95 +1020,6 @@ private void TickMeetupAndFollow() {
     }
 }
 
-private void TickSocketTelemetry() {
-    bool localConn = GameSocketClient.instance != null && GameSocketClient.instance.isSocketConnected;
-    bool altConn = GameSocketClient.instanceAlt != null && GameSocketClient.instanceAlt.isSocketConnected;
-    if (!localConn && !altConn)
-    {
-        return;
-    }
-    long now = TimeUtils.GetCurrentTimeMillis();
-    if (now - lastTelemetryMs < 1000L)
-    {
-        return;
-    }
-    lastTelemetryMs = now;
-    Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
-    string charName = SanitizeTelemetryField(me.GetIdText());
-    string mapName = SanitizeTelemetryField(SafeMapName(TileMap.mapID));
-    int fpsVal = Main.main != null ? Main.main.fps : 0;
-    string stateLine = string.Concat(new string[]
-    {
-        "STATE|", charName, "|", TileMap.mapID.ToString(), "|", mapName, "|",
-        TileMap.zoneID.ToString(), "|", me.cHP.ToString(), "|", me.cMaxHP.ToString(), "|",
-        me.cMP.ToString(), "|", me.cMaxMP.ToString(), "|", me.cPower.ToString(), "|",
-        selectedServer.ToString(), "|", fpsVal.ToString()
-    });
-    if (localConn)
-    {
-        GameSocketClient.instance.SendText(stateLine);
-    }
-    if (altConn)
-    {
-        GameSocketClient.instanceAlt.SendText(stateLine);
-    }
-
-    string bossName = null;
-    if (GameScr.ll_hpz != null)
-    {
-        for (int i = 0; i < GameScr.ll_hpz.Size(); i++)
-        {
-            Char c = GameScr.ll_hpz.Get(i) as Char;
-            if (c != null && c.hasRedName && !string.IsNullOrEmpty(c.currStrLevel))
-            {
-                bossName = c.GetIdText();
-                break;
-            }
-        }
-    }
-    if (string.IsNullOrEmpty(bossName) && GameScr.ll_hqd != null)
-    {
-        for (int i = 0; i < GameScr.ll_hqd.Size(); i++)
-        {
-            Mob mob = GameScr.ll_hqd.Get(i) as Mob;
-            if (mob != null && mob.status != 0 && mob.status != 1 && mob.mp > 0 && !mob.isMobMe &&
-                (mob is NewBoss || mob is BachTuoc || mob is BigBoss || mob is BigBoss2))
-            {
-                MobTemplate tpl = mob.GetSkill();
-                bossName = tpl != null && !string.IsNullOrEmpty(tpl.name) ? tpl.name : "Boss";
-                break;
-            }
-        }
-    }
-    if (!string.IsNullOrEmpty(bossName))
-    {
-        string cleanBoss = SanitizeTelemetryField(bossName);
-        string key = string.Concat(cleanBoss, "|", TileMap.mapID.ToString(), "|", TileMap.zoneID.ToString());
-        if (key != lastBossReportKey || now - lastBossReportMs >= 15000L)
-        {
-            lastBossReportKey = key;
-            lastBossReportMs = now;
-            string bossLine = string.Concat(new string[]
-            {
-                "BOSS_FOUND|", charName, "|", cleanBoss, "|",
-                TileMap.mapID.ToString(), "|", mapName, "|", TileMap.zoneID.ToString()
-            });
-            if (localConn)
-            {
-                GameSocketClient.instance.SendText(bossLine);
-            }
-            if (altConn)
-            {
-                GameSocketClient.instanceAlt.SendText(bossLine);
-            }
-        }
-    }
-}
-
 // RVA: 0x195030 Offset: 0x193C30 VA: 0x10195030
 public void HandleTestConnect(GameSocketClient a, string b) {
     if (string.IsNullOrEmpty(b))
@@ -1273,79 +1056,69 @@ public void HandleTestConnect(GameSocketClient a, string b) {
     if (b.StartsWith("sessionID"))
     {
         string[] parts = b.Split(' ');
-        if (parts.Length >= 2 && closure.eu_jkd != null)
+        int sid;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out sid))
         {
-            closure.eu_jkd.sessionId = int.Parse(parts[1]);
+            SendCmdErr(a, b, "Sai cu phap sessionID");
+            return;
         }
+        if (closure.eu_jkd != null) closure.eu_jkd.sessionId = sid;
         return;
     }
     if (b.Equals("csgb"))
     {
-        if (isCommandBusy)
-        {
-            return;
-        }
-        TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand9));
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(delegate { StartSocketMove(0); });
         return;
     }
     if (b.Equals("csgbxhp"))
     {
-        if (isCommandBusy)
-        {
-            return;
-        }
-        TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand2));
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(new Action(StartSocketWorker));
         return;
     }
     if (b.StartsWith("csib "))
     {
-        if (isCommandBusy)
+        string[] parts = b.Split(' ');
+        int val;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out val))
         {
+            SendCmdErr(a, b, "Sai cu phap csib");
             return;
         }
-        TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand7));
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(delegate { StartSocketMove(val - 1); });
         return;
     }
     if (b.Equals("cs"))
     {
-        if (capsuleUsed)
-        {
-            return;
-        }
-        capsuleUsed = true;
-        TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand3));
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(new Action(StartSocketPatrol));
         return;
     }
     if (b.Equals("bomb"))
     {
-        MainThreadDispatcher.instance.Enqueue(delegate
-        {
-            Char meBomb = Char.GetChar();
-            if (meBomb == null || meBomb.planet != 2)
-            {
-                return;
-            }
-            HandleMenuCommand(0x73);
-            TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand4));
-        });
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(new Action(StartTriggerBomb));
         return;
     }
     if (b.StartsWith("czb "))
     {
-        if (isCommandBusy)
+        string[] parts = b.Split(' ');
+        int val;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out val))
         {
+            SendCmdErr(a, b, "Sai cu phap czb");
             return;
         }
-        TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand6));
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(delegate { StartSocketChase(val); });
         return;
     }
     if (b.StartsWith("tlb "))
     {
-        if (isCommandBusy)
+        string[] parts = b.Split(' ');
+        int val;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out val))
         {
+            SendCmdErr(a, b, "Sai cu phap tlb");
             return;
         }
-        TimeUtils.RunActionDelayed(new Action(closure.InvokeCommand8));
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(delegate { StartSocketFollow(val); });
         return;
     }
     if (b.Equals("exit"))
@@ -1376,17 +1149,26 @@ public void HandleTestConnect(GameSocketClient a, string b) {
             MainThreadDispatcher.instance.Enqueue(delegate
             {
                 AutoTrainModule train = AutoTrainModule.instance;
-                if (train == null || train.boolSetting_juf == null)
-                {
-                    return;
-                }
+                if (train == null || train.boolSetting_juf == null) return;
+                AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Train);
                 bool wasOn = train.boolSetting_juf.value;
                 bool hasTimer = DelayTimerManager.instance != null && DelayTimerManager.instance.HasTimer(AutoTrainModule.trainTimerKey);
                 train.boolSetting_juf.value = true;
-                if (!wasOn || !hasTimer)
-                {
-                    train.perform(2, null);
-                }
+                if (!wasOn || !hasTimer) train.perform(2, null);
+            });
+        }
+        return;
+    }
+    if (b.Equals("tansat_off"))
+    {
+        if (MainThreadDispatcher.instance != null)
+        {
+            MainThreadDispatcher.instance.Enqueue(delegate
+            {
+                AutoTrainModule train = AutoTrainModule.instance;
+                if (train == null || train.boolSetting_juf == null) return;
+                train.boolSetting_juf.value = false;
+                train.perform(2, null);
             });
         }
         return;
@@ -1411,68 +1193,80 @@ public void HandleTestConnect(GameSocketClient a, string b) {
     if (b.StartsWith("meetupboss "))
     {
         string[] parts = b.Split(new char[] { ' ' }, 4, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length >= 3)
+        int mapId, zoneId;
+        if (parts.Length < 3 || !int.TryParse(parts[1], out mapId) || !int.TryParse(parts[2], out zoneId))
         {
-            int mapId = int.Parse(parts[1]);
-            int zoneId = int.Parse(parts[2]);
-            string finder = parts.Length >= 4 ? parts[3] : "";
-            MainThreadDispatcher.instance.Enqueue(delegate { StartMeetup(mapId, zoneId, false, true, finder); });
+            SendCmdErr(a, b, "Sai cu phap meetupboss");
+            return;
         }
+        string finder = parts.Length >= 4 ? parts[3] : "";
+        MainThreadDispatcher.instance.Enqueue(delegate { StartMeetup(mapId, zoneId, false, true, finder); });
         return;
     }
     if (b.StartsWith("meetupfollow "))
     {
         string[] parts = b.Split(new char[] { ' ' }, 4, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length >= 2)
+        int mapId;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out mapId)) { SendCmdErr(a, b, "Sai cu phap meetupfollow"); return; }
+        int zoneId = -1;
+        string target = "";
+        if (parts.Length == 3)
         {
-            int mapId = int.Parse(parts[1]);
-            int zoneId = -1;
-            string target = "";
-            if (parts.Length == 3)
+            if (!int.TryParse(parts[2], out zoneId))
             {
-                if (!int.TryParse(parts[2], out zoneId))
-                {
-                    zoneId = -1;
-                    target = parts[2];
-                }
+                zoneId = -1;
+                target = parts[2];
             }
-            else if (parts.Length >= 4)
-            {
-                int.TryParse(parts[2], out zoneId);
-                target = parts[3];
-            }
-            MainThreadDispatcher.instance.Enqueue(delegate { StartMeetup(mapId, zoneId, true, false, target); });
         }
+        else if (parts.Length >= 4)
+        {
+            int parsedZone;
+            if (!int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedZone)) { SendCmdErr(a, b, "Sai cu phap zone meetupfollow"); return; }
+            zoneId = parsedZone;
+            target = parts[3];
+        }
+        MainThreadDispatcher.instance.Enqueue(delegate { StartMeetup(mapId, zoneId, true, false, target); });
         return;
     }
     if (b.StartsWith("meetup "))
     {
         string[] parts = b.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length >= 2)
+        int mapId;
+        int zoneId = -1;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out mapId) || (parts.Length >= 3 && !int.TryParse(parts[2], out zoneId)))
         {
-            int mapId = int.Parse(parts[1]);
-            int zoneId = parts.Length >= 3 ? int.Parse(parts[2]) : -1;
-            MainThreadDispatcher.instance.Enqueue(delegate { StartMeetup(mapId, zoneId, false, false, ""); });
+            SendCmdErr(a, b, "Sai cu phap meetup");
+            return;
         }
+        MainThreadDispatcher.instance.Enqueue(delegate { StartMeetup(mapId, zoneId, false, false, ""); });
         return;
     }
     if (b.StartsWith("setnrd:"))
     {
-        string[] entries = b.Substring(7).Split(',');
-        for (int i = 0; i < entries.Length; i++)
+        string raw = b.Substring(7);
+        MainThreadDispatcher.instance.Enqueue(delegate
         {
-            string[] pair = entries[i].Split('_');
-            if (pair.Length >= 2 && pair[0] == nrdId.ToString())
+            string[] entries = raw.Split(',');
+            for (int i = 0; i < entries.Length; i++)
             {
-                string[] values = pair[1].Replace("sk", "|").Split('|');
-                if (values.Length >= 2)
+                string[] pair = entries[i].Split('_');
+                if (pair.Length >= 2 && pair[0] == nrdId.ToString())
                 {
-                    nrdX = int.Parse(values[0]);
-                    nrdY = int.Parse(values[1]);
+                    string[] values = pair[1].Replace("sk", "|").Split('|');
+                    int nx, ny;
+                    if (values.Length >= 2 && int.TryParse(values[0], out nx) && int.TryParse(values[1], out ny))
+                    {
+                        nrdX = nx;
+                        nrdY = ny;
+                    }
+                    else
+                    {
+                        SendCmdErr(a, b, "Sai cu phap setnrd");
+                    }
+                    return;
                 }
-                return;
             }
-        }
+        });
         return;
     }
     if (b.Equals("hs"))
@@ -1480,10 +1274,7 @@ public void HandleTestConnect(GameSocketClient a, string b) {
         MainThreadDispatcher.instance.Enqueue(delegate
         {
             Char meHs = Char.GetChar();
-            if (meHs == null || !meHs.meDead)
-            {
-                return;
-            }
+            if (meHs == null || !meHs.meDead) return;
             Service.GetInstance().leaveClan();
         });
         return;
@@ -1493,10 +1284,7 @@ public void HandleTestConnect(GameSocketClient a, string b) {
         MainThreadDispatcher.instance.Enqueue(delegate
         {
             Char meVn = Char.GetChar();
-            if (meVn == null || !meVn.meDead)
-            {
-                return;
-            }
+            if (meVn == null || !meVn.meDead) return;
             Service.GetInstance().getQuayso();
         });
         return;
@@ -1504,11 +1292,17 @@ public void HandleTestConnect(GameSocketClient a, string b) {
     if (b.StartsWith("zone "))
     {
         string[] parts = b.Split(' ');
-        if (parts.Length >= 2)
+        int zoneId;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out zoneId))
         {
-            int zoneId = int.Parse(parts[1]);
-            Service.GetInstance().requestItemInfo(zoneId, -1);
+            SendCmdErr(a, b, "Sai cu phap zone");
+            return;
         }
+        MainThreadDispatcher.instance.Enqueue(delegate
+        {
+            Service svc = Service.GetInstance();
+            if (svc != null) svc.requestItemInfo(zoneId, -1);
+        });
         return;
     }
     if (b.StartsWith("tele "))
@@ -1516,6 +1310,7 @@ public void HandleTestConnect(GameSocketClient a, string b) {
         string targetArg = b.Substring(5).Trim();
         if (string.IsNullOrEmpty(targetArg))
         {
+            SendCmdErr(a, b, "Thieu muc tieu tele");
             return;
         }
         MainThreadDispatcher.instance.Enqueue(delegate
@@ -1538,43 +1333,59 @@ public void HandleTestConnect(GameSocketClient a, string b) {
     if (b.StartsWith("skill "))
     {
         string[] parts = b.Split(' ');
-        if (parts.Length >= 2)
+        int slotIndex;
+        if (parts.Length < 2 || !int.TryParse(parts[1], out slotIndex))
         {
-            GuardLoopClosure sub = new GuardLoopClosure();
-            sub.commandClosure = closure;
-            sub.guardMode = int.Parse(parts[1]);
-            TimeUtils.RunActionDelayed(new Action(sub.Invoke));
+            SendCmdErr(a, b, "Sai cu phap skill");
+            return;
         }
+        if (MainThreadDispatcher.instance != null) MainThreadDispatcher.instance.Enqueue(delegate { StartUseSkillSlot(slotIndex); });
         return;
     }
     if (b.StartsWith("flag "))
     {
         string[] parts = b.Split(' ');
-        if (parts.Length >= 2)
+        sbyte flagVal;
+        if (parts.Length < 2 || !sbyte.TryParse(parts[1], out flagVal))
         {
-            Service.GetInstance().sendFlag(1, sbyte.Parse(parts[1]));
+            SendCmdErr(a, b, "Sai cu phap flag");
+            return;
         }
+        MainThreadDispatcher.instance.Enqueue(delegate
+        {
+            Service svc = Service.GetInstance();
+            if (svc != null) svc.sendFlag(1, flagVal);
+        });
         return;
     }
     if (b.StartsWith("toado "))
     {
         string[] parts = b.Split(' ');
-        if (parts.Length >= 3)
+        int tx, ty;
+        if (parts.Length < 3 || !int.TryParse(parts[1], out tx) || !int.TryParse(parts[2], out ty))
         {
-            int tx = int.Parse(parts[1]);
-            int ty = int.Parse(parts[2]);
+            SendCmdErr(a, b, "Sai cu phap toado");
+            return;
+        }
+        MainThreadDispatcher.instance.Enqueue(delegate
+        {
+            if (Char.GetChar() != null) ResetMovement(tx, ty);
+        });
+        return;
+    }
+    if (string.Equals(b, "captcha_reload", StringComparison.OrdinalIgnoreCase))
+    {
+        if (MainThreadDispatcher.instance != null)
+        {
             MainThreadDispatcher.instance.Enqueue(delegate
             {
-                if (Char.GetChar() != null)
-                {
-                    ResetMovement(tx, ty);
-                }
+                if (AutoCaptchaModule.instance != null) AutoCaptchaModule.instance.ReloadFromDisk();
             });
         }
         return;
     }
     MainThreadDispatcher.instance.Enqueue(new Action(closure.InvokeCommand5));
-    } catch (Exception) { }
+    } catch (Exception ex) { SendCmdErr(a, b, ex.Message); }
 }
 
 // RVA: 0x194010 Offset: 0x192C10 VA: 0x10194010
@@ -1694,7 +1505,11 @@ public void perform(int a, object b) {
             GameScr.ds_hvx.HandleSystemMessage(string.Concat("Auto Sell Gold\n", coroutine_jpa != null ? "[Status: ON]" : "[Status: OFF]"), 0);
             return;
         case 4:
-            GameScr.ds_hvx.HandleSystemMessage("MOD X - H TEAM — Phiên bản mã nguồn mở", 0);
+            ShowNpcInfoPopup(
+                "|0|Phím tắt: A Tự đánh | E Hồi sinh | N Tự nhặt\n" +
+                "|0|S Đổi mục tiêu | V Tới mục tiêu | M Đổi khu\n" +
+                "|0|J/K/L Chuyển map | X Menu Auto | W Chụp ảnh\n" +
+                "|0|Chat: k<khu>, gm<map>, s<tốc độ>, ts/tts, gb/tgb, ak");
             return;
         case 5:
             return;
@@ -1720,13 +1535,7 @@ public void perform(int a, object b) {
             DelayTimerManager.instance.RemoveTimer(timerAutoUseItem);
             return;
         case 10:
-            string text = string.Concat(new string[] { "|0|Phiên Bản: MOD X - H TEAM\n|0|Version: ", version, " ", versionSuffix, "\n|0|Open-Source Mono Edition" });
-            Char me10 = Char.GetChar();
-            int planetIdx = (me10 != null && GameScr.ds_hvx != null && GameScr.ds_hvx.intGrid_ikg != null && me10.planet >= 0 && me10.planet < GameScr.ds_hvx.intGrid_ikg.Length) ? me10.planet : 0;
-            int[] row = (GameScr.ds_hvx != null && GameScr.ds_hvx.intGrid_ikg != null && GameScr.ds_hvx.intGrid_ikg.Length > planetIdx) ? GameScr.ds_hvx.intGrid_ikg[planetIdx] : null;
-            int avatarId = (row != null && row.Length > 2) ? row[2] : 0;
-            Npc npc = new Npc(5, 0, -100, 100, 5, avatarId);
-            ChatPopup.CreateSimple(text, 100000, npc);
+            ShowNpcInfoPopup(string.Concat(new string[] { "|0|Phiên Bản: MOD X - H TEAM\n|0|Version: ", version, " ", versionSuffix, "\n|0|Open-Source Mono Edition" }));
             return;
         case 11:
             Effect2.vEffect2Outside.removeAllElements();
@@ -1738,7 +1547,18 @@ public void perform(int a, object b) {
             }
             return;
         case 12:
-            DelayTimerManager.instance.ScheduleTimer(timerScanBooks, 100f, new Action(closure.InvokeSecond));
+            if (DelayTimerManager.instance.HasTimer(timerScanBooks))
+            {
+                DelayTimerManager.instance.RemoveTimer(timerScanBooks);
+            }
+            else
+            {
+                DelayTimerManager.instance.ScheduleTimer(timerScanBooks, 100f, new Action(closure.InvokeSecond));
+            }
+            if (GameScr.ds_hvx != null)
+            {
+                GameScr.ds_hvx.HandleSystemMessage(string.Concat("Auto Đóng Sách Cũ\n", DelayTimerManager.instance.HasTimer(timerScanBooks) ? "[Status: ON]" : "[Status: OFF]"), 0);
+            }
             return;
         case 13:
             Item addIt = b as Item;
@@ -1836,78 +1656,12 @@ public IEnumerator RunRefreshLoop() {
     return state;
 }
 
-// RVA: 0x1981A0 Offset: 0x196DA0 VA: 0x101981A0
-public void MoveThreadLoop(int a) {
-    isCommandBusy = true;
-    try {
-    GameCanvas.panel.stringArray_lzg = null;
-    int tries = 10;
-    while (true)
-    {
-        int next = tries - 1;
-        if (tries > 0 && GameCanvas.panel != null && GameCanvas.panel.stringArray_lzg == null)
-        {
-            Char meMove = Char.GetChar();
-            Item[] bagMove = meMove != null ? meMove.arrItemBag : null;
-            int i = 0;
-            Item item = null;
-            bool found = false;
-            while (bagMove != null)
-            {
-                if (i >= bagMove.Length)
-                {
-                    break;
-                }
-                item = bagMove[i];
-                if (item != null && item.template != null && (item.template.id == 0xc2 || item.template.id == 0xc1))
-                {
-                    found = true;
-                    break;
-                }
-                i = i + 1;
-            }
-            if (found)
-            {
-                Service.GetInstance().useItem(0, 1, (sbyte)item.indexUI, -1);
-            }
-            Thread.Sleep(100);
-            for (int j = 0; j < 10; j++)
-            {
-                if (GameCanvas.panel.stringArray_lzg != null)
-                {
-                    break;
-                }
-                Thread.Sleep(100);
-            }
-            tries = next;
-            continue;
-        }
-        break;
-    }
-    checkReplied = true;
-    Service.GetInstance().setLockInventory(a);
-    int w = 0;
-    while (w < 300 && checkReplied)
-    {
-        Thread.Sleep(10);
-        w = w + 1;
-    }
-    Thread.Sleep(2000);
-    HandleMenuCommand(0x73);
-    if (AutoRecallSettings.instance.kb_jhm.value)
-    {
-        ShowNoTargetMessage();
-    }
-    Thread.Sleep(0x44c);
-    TimeUtils.RunActionDelayed(new Action(OnBossZoneReady));
-    for (int k = 300; 0 < k; k = k - 1)
-    {
-        Thread.Sleep(10);
-        HandleMenuCommand(0x73);
-    }
-    } finally {
-        isCommandBusy = false;
-    }
+private void ShowNpcInfoPopup(string text) {
+    Char me10 = Char.GetChar();
+    int planetIdx = (me10 != null && GameScr.ds_hvx != null && GameScr.ds_hvx.intGrid_ikg != null && me10.planet >= 0 && me10.planet < GameScr.ds_hvx.intGrid_ikg.Length) ? me10.planet : 0;
+    int[] row = (GameScr.ds_hvx != null && GameScr.ds_hvx.intGrid_ikg != null && GameScr.ds_hvx.intGrid_ikg.Length > planetIdx) ? GameScr.ds_hvx.intGrid_ikg[planetIdx] : null;
+    int avatarId = (row != null && row.Length > 2) ? row[2] : 0;
+    ChatPopup.CreateSimple(text, 100000, new Npc(5, 0, -100, 100, 5, avatarId));
 }
 
 // RVA: 0x18D270 Offset: 0x18BE70 VA: 0x1018D270
@@ -2260,76 +2014,6 @@ public void DrawHud(mGraphics a) {
 }
 
 
-// RVA: 0x199000 Offset: 0x197C00 VA: 0x10199000
-public void PatrolThreadLoop() {
-    capsuleUsed = true;
-    try
-    {
-        Char me = Char.GetChar();
-        Item[] bag = me != null ? me.arrItemBag : null;
-        int i = 0;
-        while (bag != null && i < bag.Length)
-        {
-            Item item = bag[i];
-            if (item != null && item.template != null && (item.template.id == 0xc2 || item.template.id == 0xc1))
-            {
-                Service.GetInstance().useItem(0, 1, (sbyte)item.indexUI, -1);
-                Thread.Sleep(500);
-                Service.GetInstance().setLockInventory(0);
-                Thread.Sleep(1000);
-                return;
-            }
-            i = i + 1;
-        }
-        Thread.Sleep(500);
-        Service.GetInstance().setLockInventory(0);
-        Thread.Sleep(1000);
-    }
-    catch (Exception)
-    {
-    }
-    finally
-    {
-        capsuleUsed = false;
-    }
-}
-
-// RVA: 0x199150 Offset: 0x197D50 VA: 0x10199150
-public void ChaseThreadLoop(int a) {
-    isCommandBusy = true;
-    try
-    {
-        int start = TileMap.zoneID;
-        Service.GetInstance().requestItemInfo(a, -1);
-        Thread.Sleep(10);
-        int i = 1000;
-        while (true)
-        {
-            if (start != TileMap.zoneID)
-            {
-                break;
-            }
-            Thread.Sleep(10);
-            i = i - 1;
-            if (i < 1)
-            {
-                return;
-            }
-        }
-        HandleMenuCommand(0x73);
-        GuardThreadLoop(4);
-        for (int j = 300; 0 < j; j = j - 1)
-        {
-            Thread.Sleep(10);
-            HandleMenuCommand(0x73);
-        }
-    }
-    finally
-    {
-        isCommandBusy = false;
-    }
-}
-
 // RVA: 0x193760 Offset: 0x192360 VA: 0x10193760
 public void ClearAllData() {
     jlItems.Clear();
@@ -2403,9 +2087,10 @@ public void LoadGreetingConfig() {
     }
     try
     {
-        if (File.Exists("Data\\blocked_domains.ini"))
+        string blockedRaw = CrossProcessFileIo.ReadTextSafe("Data\\blocked_domains.ini");
+        if (!string.IsNullOrEmpty(blockedRaw))
         {
-            string[] parts = File.ReadAllText("Data\\blocked_domains.ini").Split('|');
+            string[] parts = blockedRaw.Split('|');
             for (int i = 0; i < parts.Length; i++)
             {
                 if (!string.IsNullOrEmpty(parts[i]))
@@ -2474,41 +2159,6 @@ public void RegisterBombEntry(BombingCharEntry a) {
     }
     catch (Exception)
     {
-    }
-}
-
-// RVA: 0x1992D0 Offset: 0x197ED0 VA: 0x101992D0
-public void FollowThreadLoop(int a) {
-    isCommandBusy = true;
-    try
-    {
-        Service.GetInstance().gotoPlayer(a);
-        Thread.Sleep(10);
-        int i = 1000;
-        while (true)
-        {
-            if (GameScr.GetCharById(a) != null)
-            {
-                break;
-            }
-            Thread.Sleep(10);
-            i = i - 1;
-            if (i < 1)
-            {
-                return;
-            }
-        }
-        HandleMenuCommand(0x73);
-        TimeUtils.RunActionDelayed(new Action(OnFollowPlayerReady));
-        for (int j = 300; 0 < j; j = j - 1)
-        {
-            Thread.Sleep(10);
-            HandleMenuCommand(0x73);
-        }
-    }
-    finally
-    {
-        isCommandBusy = false;
     }
 }
 
@@ -3189,6 +2839,7 @@ public void HandleMenuCommand(int a) {
                     Main.main.StopCoroutine(coroutine_jox);
                 }
                 coroutine_jox = null;
+                if (AutoMapEngine.instance != null) AutoMapEngine.instance.isRecalling = false;
                 return;
             }
         }
@@ -3470,34 +3121,6 @@ public void RunCommandWithArg(Command a, int b) {
   return;
 }
 
-[CompilerGenerated]
-// RVA: 0x19C9C0 Offset: 0x19B5C0 VA: 0x1019C9C0
-private void AttackThreadLoop() {
-    while (true)
-    {
-        if (!Socks5Session.GetInstance().IsConnected())
-        {
-            return;
-        }
-        try
-        {
-            Mob target = Char.GetChar().mobFocus;
-            if (target == null || target.mp <= 0 || target.status == 0 || target.status == 1)
-            {
-                Thread.Sleep(5);
-            }
-            else
-            {
-                Service.GetInstance().Method_Attack(target);
-                Thread.Sleep(guardDelay);
-            }
-        }
-        catch
-        {
-        }
-    }
-}
-
 // RVA: 0x194E70 Offset: 0x193A70 VA: 0x10194E70
 public void ActOnTarget(int a) {
     Char me = Char.GetChar();
@@ -3519,13 +3142,6 @@ public void ActOnTarget(int a) {
     }
 }
 
-[CompilerGenerated]
-// RVA: 0x19CB40 Offset: 0x19B740 VA: 0x1019CB40
-private void OnFollowPlayerReady() {
-  GuardThreadLoop(4);
-  return;
-}
-
 // RVA: 0x19B9C0 Offset: 0x19A5C0 VA: 0x1019B9C0
 public IEnumerator RunTargetLoop(int a, int b, int c, bool d) {
     HkJoinCoroutine state = new HkJoinCoroutine(0);
@@ -3535,13 +3151,6 @@ public IEnumerator RunTargetLoop(int a, int b, int c, bool d) {
     state.targetIndex = c;
     state.preserveEngineFlag = d;
     return state;
-}
-
-[CompilerGenerated]
-// RVA: 0x19CB40 Offset: 0x19B740 VA: 0x1019CB40
-private void OnBossZoneReady() {
-  GuardThreadLoop(4);
-  return;
 }
 
 // RVA: 0x19BA40 Offset: 0x19A640 VA: 0x1019BA40
@@ -3662,9 +3271,9 @@ public void LoadEncodedConfig() {
             Directory.CreateDirectory("Data\\Login");
             try
             {
-                if (!File.Exists("Data\\version") || File.ReadAllText("Data\\version") != version)
+                if (CrossProcessFileIo.ReadTextSafe("Data\\version") != version)
                 {
-                    File.WriteAllText("Data\\version", version);
+                    CrossProcessFileIo.WriteTextAtomic("Data\\version", version);
                 }
             }
             catch
@@ -3672,9 +3281,10 @@ public void LoadEncodedConfig() {
             }
             try
             {
-                if (File.Exists("Data\\LogoOption\\logo.png"))
+                byte[] logoBytes = CrossProcessFileIo.ReadBytesSafe("Data\\LogoOption\\logo.png");
+                if (logoBytes != null)
                 {
-                    customLogoImage = Image.FromBytes2(File.ReadAllBytes("Data\\LogoOption\\logo.png"));
+                    customLogoImage = Image.FromBytes2(logoBytes);
                 }
             }
             catch
@@ -3821,99 +3431,6 @@ public void Close() {
     for (int i = 0; i < coroutines.Length; i++) {
         Coroutine coroutine = coroutines[i];
         if (coroutine != null) { Main.main.StopCoroutine(coroutine); }
-    }
-}
-
-// RVA: 0x1989D0 Offset: 0x1975D0 VA: 0x101989D0
-public void GuardThreadLoop(int a) {
-    guardRunning = true;
-    try {
-    if (guardDelay > 0)
-    {
-        Thread.Sleep(guardDelay);
-    }
-    Char meGuard = Char.GetChar();
-    if (meGuard == null)
-    {
-        return;
-    }
-    if (a == 4)
-    {
-        if (meGuard.planet == 2)
-        {
-            if (AutoCombatModule.instance.boolSetting_jrp.value)
-            {
-                if (AutoCombatModule.instance.boolSetting_jro.value)
-                {
-                    Skill skill = AutoCombatModule.instance.GetSkillByIndex(0x13);
-                    if (skill != null)
-                    {
-                        if (meGuard.myskill != skill)
-                        {
-                            Service.GetInstance().activeAccProtect(0x13);
-                            meGuard.myskill = skill;
-                        }
-                        Service.GetInstance().sendAction(9);
-                    }
-                }
-                Skill skill2 = AutoCombatModule.instance.GetSkillByIndex(0xe);
-                if (skill2 != null)
-                {
-                    if (meGuard.myskill != skill2)
-                    {
-                        Service.GetInstance().activeAccProtect(0xe);
-                        meGuard.myskill = skill2;
-                    }
-                    if (AutoCombatModule.instance.boolSetting_jrr.value)
-                    {
-                        Service.GetInstance().requestItemInfo(TileMap.zoneID, -1);
-                    }
-                    Service.GetInstance().sendAction(7);
-                }
-                guardRunning = false;
-                return;
-            }
-        }
-    }
-    if (GameScr.keySkill == null || a < 0 || GameScr.keySkill.Length <= a)
-    {
-        guardRunning = false;
-        return;
-    }
-    GameScr scrGuard = GameScr.getNpcTask();
-    if (scrGuard == null)
-    {
-        return;
-    }
-    if (AutoCombatModule.instance.boolSetting_jro.value)
-    {
-        Skill skill = AutoCombatModule.instance.GetSkillByIndex(0x13);
-        if (skill != null)
-        {
-            if (meGuard.myskill != skill)
-            {
-                scrGuard.UseSkill(skill, true);
-                Thread.Sleep(0x96);
-            }
-            scrGuard.UseSkill(skill, true);
-            Thread.Sleep(0x96);
-        }
-    }
-    Skill target = GameScr.keySkill[a];
-    if (target == null)
-    {
-        guardRunning = false;
-        return;
-    }
-    if (meGuard.myskill != target)
-    {
-        scrGuard.UseSkill(target, true);
-        Thread.Sleep(0x96);
-    }
-    scrGuard.UseSkill(target, true);
-    guardRunning = false;
-    } finally {
-        guardRunning = false;
     }
 }
 

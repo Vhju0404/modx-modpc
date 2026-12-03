@@ -18,16 +18,16 @@ const (
 	ClientDataVersion    = "0.2.8"
 	DefaultUnlockPayload = "MOD X - H TEAM|-1|2099"
 
-	// Cấu hình mạng mặc định.
+	// Cấu hình mạng mặc định & liên kết kho mã nguồn chính thức trên GitHub.
 	DefaultSocketPort = 20177
 	DefaultLocalAddr  = "127.0.0.1:20177"
 	DefaultNgrokAddr  = "0.tcp.ap.ngrok.io:20177"
-	DefaultUpdateURL  = "https://github.com/hteam-modx/mod-pc/releases/latest/download/ModX_HTeam_ModPC.zip"
+	DefaultUpdateURL  = "https://github.com/Vhju0404/modx-modpc/releases/latest/download/ModX_HTeam_ModPC.zip"
 
-	// Liên kết chính thức của MOD X · H TEAM.
-	BrandWebsite    = "https://github.com/hteam-modx/mod-pc"
-	BrandGuideURL   = "https://github.com/hteam-modx/mod-pc#readme"
-	BrandSupportURL = "https://github.com/hteam-modx/mod-pc/issues"
+	// Liên kết kho mã nguồn & hỗ trợ chính thức MOD X · H TEAM.
+	BrandWebsite    = "https://github.com/Vhju0404/modx-modpc"
+	BrandGuideURL   = "https://github.com/Vhju0404/modx-modpc#readme"
+	BrandSupportURL = "https://github.com/Vhju0404/modx-modpc/issues"
 )
 
 // BrandInfo chứa thông tin hiển thị cho giao diện người dùng.

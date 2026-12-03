@@ -133,7 +133,7 @@ public override void UpdTouch_NewUI() {
     list.Add(new IntValueItem("Mốc Giờ (theo 24h)", 100, hourMilestone));
     list.Add(new IntValueItem("Mốc Phút", 100, minuteMilestone));
     list.Add(new EditableValueItem("D/S ItemID", itemListInput));
-    DialogWindow.instance.Show("Cài Đặt Auto Map", 250, 200, list);
+    DialogWindow.instance.Show("Tự Động Tắt Game", 250, 200, list);
 }
 
 // RVA: 0x3E34D0 Offset: 0x3E20D0 VA: 0x103E34D0

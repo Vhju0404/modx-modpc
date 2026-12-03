@@ -422,7 +422,7 @@ public void perform(int a, object b) {
         ServerListScreen.testConnect = 0;
         ServerListScreen.isGetData = false;
         GameCanvas.debug(">>>>>isGetData: " + ServerListScreen.isGetData, 0);
-        StorageUtil.InitStorage();
+        StorageUtil.SaveText("ResVersion");
         UpdateAlt();
     }
     if (a == 2)

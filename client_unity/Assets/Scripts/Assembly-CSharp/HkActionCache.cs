@@ -72,7 +72,7 @@ internal void InvokeSecond() {
             else
             {
                 Thread.Sleep(1000);
-                File.WriteAllText("Data\\clan_image.json", ItemImageTemplate.ToJson());
+                CrossProcessFileIo.WriteTextAtomic("Data\\clan_image.json", ItemImageTemplate.ToJson());
                 return;
             }
         }

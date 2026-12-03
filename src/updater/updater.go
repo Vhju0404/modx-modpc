@@ -6,6 +6,8 @@ package updater
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -20,10 +22,11 @@ import (
 )
 
 const (
-	maxUpdateZipBytes    = 500 * 1024 * 1024 // Giới hạn tải & tổng dung lượng giải nén 500 MB (chống Zip Bomb)
-	maxZipEntries        = 5000              // Giới hạn số tệp tối đa trong 1 gói cập nhật
-	progressEmitInterval = 150 * time.Millisecond
-	httpTimeout          = 5 * time.Minute
+	maxUpdateZipBytes           = 500 * 1024 * 1024 // Giới hạn tải & tổng dung lượng giải nén 500 MB (chống Zip Bomb)
+	maxZipEntries               = 5000              // Giới hạn số tệp tối đa trong 1 gói cập nhật
+	progressEmitInterval        = 150 * time.Millisecond
+	httpTimeout                 = 5 * time.Minute
+	legacyPlaceholderRepoSHA256 = "2d213f7a286bfb69d559002308f92d8c5e74735e9e7217760e45d7a5623ae5ef"
 )
 
 // Progress báo cáo tiến độ tải/giải nén về giao diện.
@@ -35,9 +38,27 @@ type Progress struct {
 	Message    string `json:"message"`
 }
 
+func isLegacyPlaceholderURL(rawURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || !strings.EqualFold(parsed.Hostname(), "github.com") {
+		return false
+	}
+	trimmed := strings.TrimPrefix(strings.ToLower(parsed.Path), "/")
+	parts := strings.SplitN(trimmed, "/", 3)
+	if len(parts) < 2 {
+		return false
+	}
+	sum := sha256.Sum256([]byte(parts[0] + "/" + parts[1]))
+	return hex.EncodeToString(sum[:]) == legacyPlaceholderRepoSHA256
+}
+
 // ReadUpdateURL đọc URL tải cập nhật từ Data\update.ini (ưu tiên env nếu có).
+// Trả về chuỗi rỗng ("") khi đang ở chế độ Local hoặc còn lưu URL mẫu đã ngừng dùng.
 func ReadUpdateURL(updateFile string) string {
 	if envURL := strings.TrimSpace(os.Getenv("MODX_UPDATE_URL")); envURL != "" {
+		if isLegacyPlaceholderURL(envURL) {
+			return chung.DefaultUpdateURL
+		}
 		return envURL
 	}
 	raw, err := os.ReadFile(updateFile)
@@ -45,17 +66,22 @@ func ReadUpdateURL(updateFile string) string {
 		return chung.DefaultUpdateURL
 	}
 	line := strings.TrimSpace(string(raw))
-	if line == "" {
+	if line == "" || isLegacyPlaceholderURL(line) {
 		return chung.DefaultUpdateURL
 	}
 	return line
 }
 
-// SaveUpdateURL lưu URL cập nhật vào Data\update.ini sau khi kiểm tra định dạng https.
+// SaveUpdateURL lưu URL cập nhật vào Data\update.ini (cho phép rỗng để chuyển về chế độ Local, hoặc bắt buộc https://).
 func SaveUpdateURL(updateFile, rawURL string) error {
 	clean := strings.TrimSpace(rawURL)
-	if err := validateURL(clean); err != nil {
-		return err
+	if clean != "" {
+		if isLegacyPlaceholderURL(clean) {
+			return errors.New("đường dẫn mẫu này đã ngừng hỗ trợ (chế độ Local); hãy để trống hoặc nhập URL HTTPS của bạn")
+		}
+		if err := validateURL(clean); err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(updateFile), 0o755); err != nil {
 		return err
@@ -97,7 +123,18 @@ func enforceHTTPSRedirect(req *http.Request, via []*http.Request) error {
 }
 
 func runUpdateWithClient(ctx context.Context, downloadURL, destDir string, client *http.Client, onProgress func(Progress)) (int, error) {
-	if err := validateURL(downloadURL); err != nil {
+	emit := func(p Progress) {
+		if onProgress != nil {
+			onProgress(p)
+		}
+	}
+	cleanURL := strings.TrimSpace(downloadURL)
+	if cleanURL == "" || isLegacyPlaceholderURL(cleanURL) {
+		err := errors.New("đang chạy chế độ local (chưa cấu hình URL cập nhật HTTPS)")
+		emit(Progress{Stage: "error", Percent: 0, Message: err.Error()})
+		return 0, err
+	}
+	if err := validateURL(cleanURL); err != nil {
 		return 0, err
 	}
 	if client == nil {
@@ -107,11 +144,6 @@ func runUpdateWithClient(ctx context.Context, downloadURL, destDir string, clien
 		cloned := *client
 		cloned.CheckRedirect = enforceHTTPSRedirect
 		client = &cloned
-	}
-	emit := func(p Progress) {
-		if onProgress != nil {
-			onProgress(p)
-		}
 	}
 
 	tmpFile, err := os.CreateTemp("", "modx_update_*.zip")
@@ -123,7 +155,7 @@ func runUpdateWithClient(ctx context.Context, downloadURL, destDir string, clien
 	defer os.Remove(tmpPath)
 
 	emit(Progress{Stage: "downloading", Percent: 0, Message: "Đang kết nối máy chủ cập nhật MOD X · H TEAM..."})
-	if err := downloadFile(ctx, client, downloadURL, tmpPath, emit); err != nil {
+	if err := downloadFile(ctx, client, cleanURL, tmpPath, emit); err != nil {
 		emit(Progress{Stage: "error", Message: err.Error()})
 		return 0, err
 	}

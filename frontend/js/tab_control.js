@@ -209,9 +209,11 @@ window.ControlTab = (() => {
 
   async function runZoneSearch(mode) {
     const zonesText = document.getElementById("zone-search-text").value.trim();
+    const targetId = currentTargetSession();
     try {
-      const count = await api().SendZoneSearch(mode, zonesText);
-      toast(`Đã gửi ${mode} (${zonesText}) tới ${count} phiên`, "ok");
+      const count = await api().SendZoneSearch(targetId, mode, zonesText);
+      const scope = targetId > 0 ? `phiên #${targetId}` : `${count} phiên`;
+      toast(`Đã gửi ${mode} (${zonesText}) tới ${scope}`, "ok");
     } catch (err) { toast(formatErr(err), "err"); }
   }
 
@@ -329,8 +331,9 @@ window.ControlTab = (() => {
       return;
     }
     const b = st.lastBoss;
+    const svTag = b.serverIndex > 0 ? `[SV ${b.serverIndex}] ` : "";
     text.className = "boss-radar-active";
-    text.textContent = `[#${b.sessionId} ${b.charName}] thấy ${b.bossName} tại ${b.mapName || ("Map " + b.mapId)} (${b.mapId}-K${b.zoneId}) lúc ${b.foundAt}`;
+    text.textContent = `${svTag}[#${b.sessionId} ${b.charName}] thấy ${b.bossName} tại ${b.mapName || ("Map " + b.mapId)} (${b.mapId}-K${b.zoneId}) lúc ${b.foundAt}`;
     btn.disabled = false;
   }
 

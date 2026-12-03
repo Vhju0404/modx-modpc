@@ -7,8 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,6 +95,7 @@ func (a *App) initCoreServices(port int, allowLAN bool) error {
 		a.emitEvent("socket:status", st)
 	})
 	a.skh = upskh.NewManager(a.sock, a.logger)
+	a.skh.SetStateReader(socketStateAdapter{srv: a.sock})
 	a.skh.SetOnChange(func() {
 		a.emitEvent("upskh:changed", a.skh.ListActive())
 	})
@@ -99,6 +103,16 @@ func (a *App) initCoreServices(port int, allowLAN bool) error {
 		if sessionID > 0 {
 			a.skh.Stop(sessionID)
 		}
+		if a.sock.SessionCount() == 0 {
+			a.skh.Stop(0)
+		}
+	})
+	a.sock.SetOnCommandError(func(sessionID int, cmd, reason string) {
+		a.emitEvent("socket:cmd_error", map[string]any{
+			"sessionId": sessionID,
+			"command":   cmd,
+			"message":   reason,
+		})
 	})
 
 	if port > 0 {
@@ -109,7 +123,41 @@ func (a *App) initCoreServices(port int, allowLAN bool) error {
 	if err := a.sock.Start(port, allowLAN); err != nil {
 		a.logger.Warn("socket", "Chưa tự mở được cổng %d: %v", port, err)
 	}
+	a.syncInitialCaptchaConfig()
 	return nil
+}
+
+func (a *App) syncInitialCaptchaConfig() {
+	if a.store == nil {
+		return
+	}
+	cfg, err := a.store.LoadSettings()
+	if err != nil {
+		return
+	}
+	changed := false
+	if strings.TrimSpace(cfg.CaptchaAPIKey) == "" {
+		if raw, err := os.ReadFile(filepath.Join(a.paths.DataDir, launcher.CaptchaKeyFile)); err == nil {
+			if v := strings.TrimSpace(string(raw)); v != "" {
+				cfg.CaptchaAPIKey = v
+				changed = true
+			}
+		}
+	}
+	if strings.TrimSpace(cfg.CaptchaURL) == "" {
+		if raw, err := os.ReadFile(filepath.Join(a.paths.DataDir, launcher.CaptchaURLFile)); err == nil {
+			if v := strings.TrimSpace(string(raw)); v != "" {
+				cfg.CaptchaURL = v
+				changed = true
+			}
+		}
+	}
+	if changed {
+		_ = a.store.SaveSettings(cfg)
+	}
+	if err := launcher.SyncCaptchaFiles(a.paths.DataDir, cfg); err != nil {
+		a.logger.Warn("captcha", "Không đồng bộ được Data/captcha_*.ini lúc khởi động: %v", err)
+	}
 }
 
 func (a *App) shutdown(_ context.Context) {
@@ -118,6 +166,9 @@ func (a *App) shutdown(_ context.Context) {
 
 func (a *App) shutdownCoreServices() {
 	a.shutdownOnce.Do(func() {
+		if a.runner != nil {
+			a.runner.CancelLaunch()
+		}
 		if a.skh != nil {
 			a.skh.StopAll()
 		}
@@ -128,6 +179,45 @@ func (a *App) shutdownCoreServices() {
 			_ = a.store.Close()
 		}
 	})
+}
+
+type socketStateAdapter struct {
+	srv *socket.Server
+}
+
+func (s socketStateAdapter) SessionCount() int {
+	return s.srv.SessionCount()
+}
+
+func (s socketStateAdapter) SessionStates() []upskh.SessionSnapshot {
+	st := s.srv.Status()
+	out := make([]upskh.SessionSnapshot, len(st.Sessions))
+	for i, sess := range st.Sessions {
+		out[i] = upskh.SessionSnapshot{
+			ID:     sess.ID,
+			MapID:  sess.MapID,
+			ZoneID: sess.ZoneID,
+			HP:     sess.HP,
+			MaxHP:  sess.MaxHP,
+		}
+	}
+	return out
+}
+
+func syncPortFileFromAddr(portFile, localAddr string) error {
+	addr := strings.TrimSpace(localAddr)
+	if addr == "" {
+		addr = chung.DefaultLocalAddr
+	}
+	_, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil
+	}
+	portNum, err := strconv.Atoi(strings.TrimSpace(portStr))
+	if err != nil || portNum < 1 || portNum > 65535 {
+		return nil
+	}
+	return socket.WritePortFile(portFile, portNum)
 }
 
 func smokeSampleInput() account.ImportBulkInput {
@@ -173,9 +263,27 @@ func (a *App) GetSettings() (storage.Settings, error) {
 	return a.store.LoadSettings()
 }
 
-// SaveSettings lưu toàn bộ cấu hình vào SettingView.
+// SaveSettings lưu toàn bộ cấu hình vào SettingView, đồng bộ Data\port.ini + Data\captcha_*.ini
+// và đẩy lệnh nạp lại cấu hình Captcha xuống các cửa sổ game đang kết nối.
 func (a *App) SaveSettings(cfg storage.Settings) error {
-	return a.store.SaveSettings(cfg)
+	if err := a.store.SaveSettings(cfg); err != nil {
+		return err
+	}
+	if err := syncPortFileFromAddr(a.paths.PortFile, cfg.LocalAddr); err != nil {
+		a.logger.Warn("socket", "Không đồng bộ được Data/port.ini từ SaveSettings: %v", err)
+	}
+	if err := launcher.SyncCaptchaFiles(a.paths.DataDir, cfg); err != nil {
+		a.logger.Warn("captcha", "Không đồng bộ được Data/captcha_*.ini từ SaveSettings: %v", err)
+	}
+	if a.sock != nil && a.sock.SessionCount() > 0 {
+		a.sock.Broadcast("captcha_reload")
+	}
+	return nil
+}
+
+// CheckCaptchaKey kiểm tra link API & key Captcha hiện tại đang sống hay đã khóa/hết hạn/hết lượt.
+func (a *App) CheckCaptchaKey(rawURL, apiKey string) launcher.CaptchaCheckResult {
+	return launcher.CheckCaptchaKey(a.launchContext(), rawURL, apiKey)
 }
 
 // ListAccounts trả về danh sách tài khoản đã áp dụng ẩn TK/Proxy theo cấu hình.
@@ -260,6 +368,21 @@ func (a *App) IsLauncherBusy() bool {
 	return a.runner.IsBusy()
 }
 
+// CancelLaunch hủy quá trình mở game hàng loạt đang chạy (nếu có).
+func (a *App) CancelLaunch() bool {
+	if a.runner == nil {
+		return false
+	}
+	return a.runner.CancelLaunch()
+}
+
+func (a *App) launchContext() context.Context {
+	if ctx := a.getContext(); ctx != nil {
+		return ctx
+	}
+	return context.Background()
+}
+
 // LaunchSelected mở game cho danh sách ID tài khoản chọn.
 func (a *App) LaunchSelected(ids []int) (launcher.LaunchReport, error) {
 	accs, err := a.store.GetAccountsByIDs(ids)
@@ -270,7 +393,7 @@ func (a *App) LaunchSelected(ids []int) (launcher.LaunchReport, error) {
 	if err != nil {
 		return launcher.LaunchReport{}, err
 	}
-	return a.runner.LaunchAccounts(accs, cfg)
+	return a.runner.LaunchAccountsContext(a.launchContext(), accs, cfg)
 }
 
 // LaunchAll mở game cho toàn bộ tài khoản trong bảng.
@@ -283,7 +406,7 @@ func (a *App) LaunchAll() (launcher.LaunchReport, error) {
 	if err != nil {
 		return launcher.LaunchReport{}, err
 	}
-	return a.runner.LaunchAccounts(accs, cfg)
+	return a.runner.LaunchAccountsContext(a.launchContext(), accs, cfg)
 }
 
 // LaunchRange mở game cho các tài khoản từ fromID đến toID.
@@ -296,7 +419,7 @@ func (a *App) LaunchRange(fromID, toID int) (launcher.LaunchReport, error) {
 	if err != nil {
 		return launcher.LaunchReport{}, err
 	}
-	return a.runner.LaunchAccounts(accs, cfg)
+	return a.runner.LaunchAccountsContext(a.launchContext(), accs, cfg)
 }
 
 // ArrangeGameWindows sắp xếp toàn bộ cửa sổ ModX_Game đang mở thành lưới 192×208.

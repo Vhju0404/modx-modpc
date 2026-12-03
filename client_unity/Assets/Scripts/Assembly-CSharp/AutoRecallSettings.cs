@@ -72,14 +72,26 @@ public void perform(int actionId, object payload) {
         if (!autoWhistleEnabled.value)
         {
             DelayTimerManager.instance.RemoveTimer(AutoRecallSettings.recallTimerKey);
+            recallPending = false;
+            if (AutoMapEngine.instance != null && AutoMapEngine.instance.isRecalling)
+            {
+                if (AutoController.instance != null && AutoController.instance.coroutine_jox != null && Main.main != null)
+                {
+                    Main.main.StopCoroutine(AutoController.instance.coroutine_jox);
+                    AutoController.instance.coroutine_jox = null;
+                }
+                AutoMapEngine.instance.isRecalling = false;
+            }
             return;
         }
         if (!AutoController.instance.IsAutoActive())
         {
             GameScr.ds_hvx.HandleSystemMessage("Cần Phải Vào Map Ngọc Rồng Đen", 0);
             autoWhistleEnabled.value = false;
+            recallPending = false;
             return;
         }
+        AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.NrdRecall);
         DelayTimerManager.instance.ScheduleTimer(AutoRecallSettings.recallTimerKey, 100f, new Action(doAutoRecall));
         return;
     }
@@ -145,6 +157,8 @@ public void doAutoRecall() {
     {
         DelayTimerManager.instance.StopTimer(AutoRecallSettings.recallTimerKey);
         autoWhistleEnabled.value = false;
+        recallPending = false;
+        if (AutoMapEngine.instance != null) AutoMapEngine.instance.isRecalling = false;
         return;
     }
     if (me.meDead)

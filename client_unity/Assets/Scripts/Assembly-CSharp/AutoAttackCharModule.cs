@@ -93,7 +93,7 @@ public void Start() {
     try {
     try {
             excludedCharIds.Clear();
-            string text = System.IO.File.ReadAllText("Data\\char_id_exclusion.ini");
+            string text = CrossProcessFileIo.ReadTextSafe("Data\\char_id_exclusion.ini") ?? string.Empty;
             string[] parts = text.Split(',');
             for (int i = 0; i < parts.Length; i++)
             {
@@ -107,7 +107,7 @@ public void Start() {
     } catch { excludedCharIds.Clear(); }
     try {
             excludedClanIds.Clear();
-            string text2 = System.IO.File.ReadAllText("Data\\clan_id_exclusion.ini");
+            string text2 = CrossProcessFileIo.ReadTextSafe("Data\\clan_id_exclusion.ini") ?? string.Empty;
             string[] parts2 = text2.Split(',');
             for (int i = 0; i < parts2.Length; i++)
             {
@@ -186,6 +186,7 @@ public void perform(int a, object b) {
         case 2:
             if (flagEnabled.value)
             {
+                AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.AttackChar);
                 ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(moduleName, 100f, new Action(onAttackTick));
             }
             else
@@ -289,8 +290,8 @@ public void perform(int a, object b) {
             try {
                 if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer)
                 {
-                    System.IO.File.WriteAllText("Data\\char_id_exclusion.ini", string.Join(",", excludedCharIds));
-                    System.IO.File.WriteAllText("Data\\clan_id_exclusion.ini", string.Join(",", excludedClanIds));
+                    CrossProcessFileIo.WriteTextAtomic("Data\\char_id_exclusion.ini", string.Join(",", excludedCharIds));
+                    CrossProcessFileIo.WriteTextAtomic("Data\\clan_id_exclusion.ini", string.Join(",", excludedClanIds));
                     return;
                 }
                 StorageUtil.WriteSBytes(globalStorageKey, SerializeSettings());
@@ -303,7 +304,7 @@ public void perform(int a, object b) {
             {
                 try {
                 excludedCharIds.Clear();
-                string text = System.IO.File.ReadAllText("Data\\char_id_exclusion.ini");
+                string text = CrossProcessFileIo.ReadTextSafe("Data\\char_id_exclusion.ini") ?? string.Empty;
                 string[] parts = text.Split(',');
                 for (int i = 0; i < parts.Length; i++)
                 {
@@ -316,7 +317,7 @@ public void perform(int a, object b) {
                 } catch { excludedCharIds.Clear(); }
                 try {
                 excludedClanIds.Clear();
-                string text2 = System.IO.File.ReadAllText("Data\\clan_id_exclusion.ini");
+                string text2 = CrossProcessFileIo.ReadTextSafe("Data\\clan_id_exclusion.ini") ?? string.Empty;
                 string[] parts2 = text2.Split(',');
                 for (int i = 0; i < parts2.Length; i++)
                 {
@@ -377,6 +378,7 @@ public override void UpdTouch_NewUI() {
 [CompilerGenerated]
 // RVA: 0x3DBE90 Offset: 0x3DAA90 VA: 0x103DBE90
 private void onAttackTick() {
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.AttackChar)) return;
     Stop();
 }
 

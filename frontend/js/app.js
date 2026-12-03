@@ -17,6 +17,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     await window.MT.waitReady();
     onEvent("socket:status", (st) => window.ControlTab.renderSocketStatus(st));
+    onEvent("socket:cmd_error", (ev) => {
+      if (!ev) return;
+      const sid = ev.sessionId > 0 ? `#${ev.sessionId} ` : "";
+      const cmd = ev.command ? ` (${ev.command})` : "";
+      toast(`Lệnh ${sid}báo lỗi${cmd}: ${ev.message || "Không xác định"}`, "err");
+    });
     onEvent("upskh:changed", (list) => window.UpSKHAndAboutTab.renderActiveUpSKH(list));
     onEvent("updater:progress", (p) => window.UpSKHAndAboutTab.renderUpdateProgress(p));
     await window.AccountsTab.init();

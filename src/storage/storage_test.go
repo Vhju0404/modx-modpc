@@ -75,6 +75,9 @@ func TestSettingsRoundTrip(t *testing.T) {
 	cfg.NgrokEnabled = true
 	cfg.NgrokAddr = "0.tcp.ap.ngrok.io:20188"
 	cfg.ExeName = "ModX_VIP_"
+	cfg.CaptchaAutoSolve = true
+	cfg.CaptchaURL = "http://127.0.0.1:8000/api/solve-text"
+	cfg.CaptchaAPIKey = "ab_0123456789abcdef0123456789abcdef"
 
 	if err := store.SaveSettings(cfg); err != nil {
 		t.Fatalf("SaveSettings lỗi: %v", err)

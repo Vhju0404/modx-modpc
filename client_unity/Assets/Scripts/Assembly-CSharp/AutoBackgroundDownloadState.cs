@@ -31,9 +31,29 @@ public AutoBackgroundDownloadState() {
   return;
 }
 
+private sealed class TimeoutWebClient : WebClient
+{
+    private readonly int timeoutMs;
+    public TimeoutWebClient(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    protected override WebRequest GetWebRequest(Uri address)
+    {
+        WebRequest req = base.GetWebRequest(address);
+        if (req != null)
+        {
+            req.Timeout = timeoutMs;
+            HttpWebRequest httpReq = req as HttpWebRequest;
+            if (httpReq != null)
+            {
+                httpReq.ReadWriteTimeout = timeoutMs;
+            }
+        }
+        return req;
+    }
+}
+
 // RVA: 0x3DC2A0 Offset: 0x3DAEA0 VA: 0x103DC2A0
 internal void DownloadBackgroundImage() {
-    WebClient client = new WebClient();
+    WebClient client = new TimeoutWebClient(10000);
     try
     {
         AutoBackgroundApplyState applyState = new AutoBackgroundApplyState();

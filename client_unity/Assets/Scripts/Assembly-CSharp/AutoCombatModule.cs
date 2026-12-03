@@ -114,6 +114,7 @@ public void Update() {
     {
         MoveToTarget();
     }
+    AutoControlArbiter.SyncSpecialTrainEdge(flagAutoTrainSpecialSkill.value);
     if (flagAutoTrainSpecialSkill.value)
     {
         RefreshCombatState();
@@ -182,10 +183,7 @@ public AutoCombatModule() {
 // RVA: 0x1AFC40 Offset: 0x1AE840 VA: 0x101AFC40
 public void RefreshCharState() {
     Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
+    if (me == null) return;
     if (me.status == 14)
     {
         return;
@@ -398,7 +396,7 @@ public void SaveStunLists() {
         string[] parts = null;
         try {
                 stunTargetCharIds.Clear();
-                text = File.ReadAllText("Data\\stun_char_id.ini");
+                text = CrossProcessFileIo.ReadTextSafe("Data\\stun_char_id.ini") ?? string.Empty;
                 parts = text.Split(',');
                 for (int i = 0; i < parts.Length; i++)
                 {
@@ -412,7 +410,7 @@ public void SaveStunLists() {
         } catch { stunTargetCharIds.Clear(); }
         try {
                 stunTargetNames.Clear();
-                text = File.ReadAllText("Data\\stun_char_name.ini");
+                text = CrossProcessFileIo.ReadTextSafe("Data\\stun_char_name.ini") ?? string.Empty;
                 parts = text.Split(',');
                 for (int i = 0; i < parts.Length; i++)
                 {
@@ -426,7 +424,7 @@ public void SaveStunLists() {
         } catch { stunTargetNames.Clear(); }
         try {
                 stunTargetClanIds.Clear();
-                text = File.ReadAllText("Data\\stun_clan_id.ini");
+                text = CrossProcessFileIo.ReadTextSafe("Data\\stun_clan_id.ini") ?? string.Empty;
                 parts = text.Split(',');
                 for (int i = 0; i < parts.Length; i++)
                 {
@@ -886,9 +884,9 @@ public void perform(int a, object b) {
             {
                 if ((int)Application.platform != 11 && (int)Application.platform != 8)
                 {
-                    File.WriteAllText("Data\\stun_char_id.ini", string.Join(",", stunTargetCharIds));
-                    File.WriteAllText("Data\\stun_char_name.ini", string.Join(",", stunTargetNames));
-                    File.WriteAllText("Data\\stun_clan_id.ini", string.Join(",", stunTargetClanIds));
+                    CrossProcessFileIo.WriteTextAtomic("Data\\stun_char_id.ini", string.Join(",", stunTargetCharIds));
+                    CrossProcessFileIo.WriteTextAtomic("Data\\stun_char_name.ini", string.Join(",", stunTargetNames));
+                    CrossProcessFileIo.WriteTextAtomic("Data\\stun_clan_id.ini", string.Join(",", stunTargetClanIds));
                     return;
                 }
                 StorageUtil.WriteSBytes(settingsKey, SaveSettings());
@@ -902,7 +900,7 @@ public void perform(int a, object b) {
             {
                 try {
                 stunTargetCharIds.Clear();
-                string text = File.ReadAllText("Data\\stun_char_id.ini");
+                string text = CrossProcessFileIo.ReadTextSafe("Data\\stun_char_id.ini");
                 if (text != null)
                 {
                     string[] parts = text.Split(',');
@@ -921,7 +919,7 @@ public void perform(int a, object b) {
                 } catch { stunTargetCharIds.Clear(); }
                 try {
                 stunTargetNames.Clear();
-                string text2 = File.ReadAllText("Data\\stun_char_name.ini");
+                string text2 = CrossProcessFileIo.ReadTextSafe("Data\\stun_char_name.ini");
                 if (text2 != null)
                 {
                     string[] parts2 = text2.Split(',');
@@ -940,7 +938,7 @@ public void perform(int a, object b) {
                 } catch { stunTargetNames.Clear(); }
                 try {
                 stunTargetClanIds.Clear();
-                string text3 = File.ReadAllText("Data\\stun_clan_id.ini");
+                string text3 = CrossProcessFileIo.ReadTextSafe("Data\\stun_clan_id.ini");
                 if (text3 != null)
                 {
                     string[] parts3 = text3.Split(',');
@@ -1090,10 +1088,8 @@ private void RefreshCombatState() {
         return;
     }
     Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
+    if (me == null) return;
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.SpecialTrain)) return;
     if (TileMap.mapID == 0x81)
     {
     bool found = false;
@@ -1126,7 +1122,7 @@ private void RefreshCombatState() {
                         AutoController ac = AutoController.instance;
                         if (ac != null)
                         {
-                            File.WriteAllText(ac.lockFilePath, (now + 30000).ToString());
+                            CrossProcessFileIo.WriteTextAtomic(ac.lockFilePath, (now + 30000).ToString());
                             if (ac.coroutine_jpb == null && Main.main != null)
                             {
                                 ac.coroutine_jpb = Main.main.StartCoroutine(ac.RunGuardLoop());
@@ -1197,10 +1193,7 @@ private void RefreshCombatState() {
     } catch { me.charFocus = null; }
         return;
     }
-    if (AutoMapEngine.instance != null)
-    {
-        (AutoMapEngine.instance).goToMap(0x81);
-    }
+    if (AutoMapEngine.instance != null && AutoControlArbiter.CanGoToMap81()) (AutoMapEngine.instance).goToMap(0x81);
     return;
 }
 
@@ -1226,10 +1219,7 @@ private void TickAutoStun() {
 // RVA: 0x1B01B0 Offset: 0x1AEDB0 VA: 0x101B01B0
 public void CastSkill() {
     Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
+    if (me == null) return;
     if (me.meDead)
     {
         return;
@@ -1352,10 +1342,7 @@ public void CastSkill() {
 // RVA: 0x1B2740 Offset: 0x1B1340 VA: 0x101B2740
 public void MoveToPosition(int a, int b) {
     Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
+    if (me == null) return;
     Service svc;
     if (GameScr.autoCombatOn == false)
     {
@@ -1420,10 +1407,8 @@ public int GetComputedValue(int a) {
 // RVA: 0x1B1540 Offset: 0x1B0140 VA: 0x101B1540
 public void MoveToTarget() {
     Char me = Char.GetChar();
-    if (me == null || me.meDead)
-    {
-        return;
-    }
+    if (me == null || me.meDead) return;
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Stun)) return;
     if (stunTargetCharIds.Count == 0 && stunTargetClanIds.Count == 0 && stunTargetNames.Count == 0)
     {
         return;

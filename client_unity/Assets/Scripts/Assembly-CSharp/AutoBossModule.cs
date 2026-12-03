@@ -48,10 +48,8 @@ public void BuildSettings() {
     Command cmd = null;
     int i = 0;
     Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
+    if (me == null) return;
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Whis)) return;
     if (me.meDead)
     {
         ((Service)(object)Service.GetInstance()).getQuayso();
@@ -293,10 +291,8 @@ public AutoBossModule() {
 public void Start() {
     startCount = startCount + 1;
     Char me = Char.GetChar();
-    if (me == null || me.meDead)
-    {
-        return;
-    }
+    if (me == null || me.meDead) return;
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Boss)) return;
     ((AutoCombatModule)(object)AutoCombatModule.instance).boolSetting_jrf.value = true;
     if (me.charFocus == null)
     {
@@ -323,35 +319,11 @@ public void Start() {
             me.charFocus = null;
         }
     }
-    if (me.charFocus == null)
-    {
-        return;
-    }
-    if (me.isResetMove)
-    {
-        return;
-    }
-    if (me.skillStateY)
-    {
-        return;
-    }
+    if (me.charFocus == null) return;
+    if (me.isResetMove || me.skillStateY) return;
     GameScr npcTask = GameScr.getNpcTask();
-    if (npcTask == null || npcTask.isCharging())
-    {
-        return;
-    }
-    if (me.hasStatusEff1)
-    {
-        return;
-    }
-    if (me.hasStatusEff2)
-    {
-        return;
-    }
-    if (me.holdEffID != 0)
-    {
-        return;
-    }
+    if (npcTask == null || npcTask.isCharging()) return;
+    if (me.hasStatusEff1 || me.hasStatusEff2 || me.holdEffID != 0) return;
     me.mobFocus = null;
     Skill best = null;
     if (GameScr.keySkill != null)
@@ -540,6 +512,7 @@ public void perform(int a, object b) {
         case 2:
             if (flagAutoAttack.value)
             {
+                AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Boss);
                 ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(moduleName, 100f, new Action(RefreshSelectedList));
             }
             else
@@ -584,6 +557,7 @@ public void perform(int a, object b) {
             isRunning = !isRunning;
             if (isRunning)
             {
+                AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Whis);
                 ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(excludeListTimerKey, 100f, new Action(RefreshExcludeList));
             }
             else
@@ -654,6 +628,7 @@ public void perform(int a, object b) {
         case 9:
             if (flagOptimizeCoords.value)
             {
+                AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Yardrat);
                 ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(statusTimerKey, 100f, new Action(RefreshStatus));
             }
             else
@@ -693,10 +668,8 @@ private void RefreshStatus() {
 // RVA: 0x3D6580 Offset: 0x3D5180 VA: 0x103D6580
 public void Init() {
     try {
-        if (bossNamesById == null || bossNamesById.Count == 0)
-        {
-            return;
-        }
+        if (bossNamesById == null || bossNamesById.Count == 0) return;
+        if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Yardrat)) return;
         Char me = Char.GetChar();
         if (me == null || me.meDead)
         {

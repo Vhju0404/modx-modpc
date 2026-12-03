@@ -213,7 +213,6 @@ public void ApplySavedSettings() {
         int saved = StorageUtil.ReadInt("lastZoomlevel");
         if (saved != mGraphics.zoomLevel)
         {
-            StorageUtil.InitStorage();
             StorageUtil.SaveValue("lastZoomlevel", mGraphics.zoomLevel);
         }
     }
@@ -325,7 +324,7 @@ private void OnApplicationQuit() {
                 }
                 else
                 {
-                    File.WriteAllText(((AutoController)(object)AutoController.instance).lockFilePath, (TimeUtils.GetCurrentTimeMillis() + 31000).ToString());
+                    CrossProcessFileIo.WriteTextAtomic(((AutoController)(object)AutoController.instance).lockFilePath, (TimeUtils.GetCurrentTimeMillis() + 31000).ToString());
                 }
             }
         }

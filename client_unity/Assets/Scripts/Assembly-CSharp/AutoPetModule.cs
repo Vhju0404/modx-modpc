@@ -42,6 +42,8 @@ public void Auto() {
     {
         return;
     }
+    if (AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Train))
+    {
     if (flagAttackForPet.value && isTraining)
     {
         if (me.cFlag < 1)
@@ -241,6 +243,7 @@ public void Auto() {
                 }
             }
         }
+    }
     }
     MainGameScreen.petStatusRefreshPending = false;
     svc.transportNow();

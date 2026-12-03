@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"modx/hteam-modpc/src/chung"
 )
 
 func buildTestZip(t *testing.T, files map[string]string) []byte {
@@ -342,5 +344,91 @@ func TestExtractRealReleaseZipWhenProvided(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(dest, "Data", "port.ini")); string(got) != "21234" {
 		t.Fatalf("Data/port.ini bị ghi đè: %q", string(got))
+	}
+}
+
+func legacyPlaceholderSampleURL() string {
+	return "https://github.com/" + "hteam-" + "modx/" + "mod" + "-pc/releases/latest/download/ModX_HTeam_ModPC.zip"
+}
+
+func TestReadUpdateURLFallsBackToOfficialRelease(t *testing.T) {
+	t.Setenv("MODX_UPDATE_URL", "")
+	dir := t.TempDir()
+	updateFile := filepath.Join(dir, "update.ini")
+
+	if got := ReadUpdateURL(updateFile); got != chung.DefaultUpdateURL {
+		t.Fatalf("file update.ini chưa tồn tại phải trả về mặc định %q, nhận %q", chung.DefaultUpdateURL, got)
+	}
+
+	_ = os.WriteFile(updateFile, []byte("   \r\n"), 0o644)
+	if got := ReadUpdateURL(updateFile); got != chung.DefaultUpdateURL {
+		t.Fatalf("file update.ini chỉ có khoảng trắng phải trả về mặc định %q, nhận %q", chung.DefaultUpdateURL, got)
+	}
+
+	legacyURL := legacyPlaceholderSampleURL()
+	_ = os.WriteFile(updateFile, []byte(legacyURL), 0o644)
+	if got := ReadUpdateURL(updateFile); got != chung.DefaultUpdateURL {
+		t.Fatalf("file update.ini chứa URL mẫu cũ phải fallback về mặc định %q, nhận %q", chung.DefaultUpdateURL, got)
+	}
+
+	t.Setenv("MODX_UPDATE_URL", legacyURL)
+	if got := ReadUpdateURL(updateFile); got != chung.DefaultUpdateURL {
+		t.Fatalf("env MODX_UPDATE_URL chứa URL mẫu cũ phải fallback về mặc định %q, nhận %q", chung.DefaultUpdateURL, got)
+	}
+
+	t.Setenv("MODX_UPDATE_URL", "")
+	customURL := "https://updates.example.com/mod.zip"
+	_ = os.WriteFile(updateFile, []byte(customURL+"\n"), 0o644)
+	if got := ReadUpdateURL(updateFile); got != customURL {
+		t.Fatalf("file update.ini hợp lệ phải trả %q, nhận %q", customURL, got)
+	}
+}
+
+func TestSaveUpdateURLAllowsClearingToDefault(t *testing.T) {
+	t.Setenv("MODX_UPDATE_URL", "")
+	updateFile := filepath.Join(t.TempDir(), "Data", "update.ini")
+
+	if err := SaveUpdateURL(updateFile, legacyPlaceholderSampleURL()); err == nil {
+		t.Fatal("SaveUpdateURL phải từ chối URL mẫu đã ngừng hỗ trợ")
+	}
+
+	customURL := "https://updates.example.com/mod.zip"
+	if err := SaveUpdateURL(updateFile, customURL); err != nil {
+		t.Fatalf("SaveUpdateURL hợp lệ lỗi: %v", err)
+	}
+	if got := ReadUpdateURL(updateFile); got != customURL {
+		t.Fatalf("ReadUpdateURL = %q, want %q", got, customURL)
+	}
+
+	if err := SaveUpdateURL(updateFile, "   "); err != nil {
+		t.Fatalf("SaveUpdateURL rỗng (reset về mặc định) phải hợp lệ, nhận lỗi: %v", err)
+	}
+	raw, err := os.ReadFile(updateFile)
+	if err != nil || string(raw) != "" {
+		t.Fatalf("update.ini sau khi xóa phải rỗng, nhận %q (err=%v)", string(raw), err)
+	}
+	if got := ReadUpdateURL(updateFile); got != chung.DefaultUpdateURL {
+		t.Fatalf("ReadUpdateURL sau khi xóa phải fallback về %q, nhận %q", chung.DefaultUpdateURL, got)
+	}
+}
+
+func TestRunUpdateReturnsLocalModeErrorWhenEmpty(t *testing.T) {
+	var last Progress
+	var events int
+	for _, raw := range []string{"", "   ", legacyPlaceholderSampleURL()} {
+		events = 0
+		_, err := RunUpdate(context.Background(), raw, t.TempDir(), func(p Progress) {
+			events++
+			last = p
+		})
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "local") {
+			t.Fatalf("RunUpdate(%q) phải báo lỗi chế độ local, nhận %v", raw, err)
+		}
+		if events == 0 || last.Stage != "error" {
+			t.Fatalf("RunUpdate(%q) phải phát Progress stage='error', nhận events=%d last=%+v", raw, events, last)
+		}
+	}
+	if _, err := RunUpdate(context.Background(), "", t.TempDir(), nil); err == nil {
+		t.Fatal("RunUpdate với callback nil cũng phải trả lỗi local sạch")
 	}
 }

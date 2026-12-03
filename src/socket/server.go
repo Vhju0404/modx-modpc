@@ -52,6 +52,7 @@ type Server struct {
 	logger          *chung.Logger
 	onChange        func(ServerStatus)
 	onSessionClose  func(int)
+	onCommandError  func(sessionID int, cmd, reason string)
 }
 
 // NewServer khởi tạo máy chủ Socket chưa chạy.
@@ -70,6 +71,13 @@ func NewServer(logger *chung.Logger, onChange func(ServerStatus)) *Server {
 func (s *Server) SetOnSessionClose(fn func(int)) {
 	s.mu.Lock()
 	s.onSessionClose = fn
+	s.mu.Unlock()
+}
+
+// SetOnCommandError đăng ký hàm gọi lại khi client game báo lỗi thực thi lệnh (CMD_ERR|...).
+func (s *Server) SetOnCommandError(fn func(sessionID int, cmd, reason string)) {
+	s.mu.Lock()
+	s.onCommandError = fn
 	s.mu.Unlock()
 }
 
@@ -258,13 +266,33 @@ func (s *Server) SendTo(sessionID int, cmd string) error {
 	return nil
 }
 
-// SendZoneSearch gửi lệnh "swzone" (Vào vị trí) hoặc "nzone" (Đổi khu):
-// "<prefix> <sessionCount> <zonesText> <csvSessionIDs>".
+// SendZoneSearch gửi lệnh "swzone" (Vào vị trí) hoặc "nzone" (Đổi khu) tới toàn bộ phiên đang kết nối.
 func (s *Server) SendZoneSearch(prefix, zonesText string) int {
+	return s.SendZoneSearchTarget(0, prefix, zonesText)
+}
+
+// SendZoneSearchTarget gửi lệnh "swzone" hoặc "nzone" tới 1 phiên (sessionID > 0) hoặc toàn bộ (sessionID <= 0):
+// "<prefix> <sessionCount> <zonesText> <csvSessionIDs>".
+func (s *Server) SendZoneSearchTarget(sessionID int, prefix, zonesText string) int {
 	cleanZones := strings.Join(strings.Fields(zonesText), "")
 	if cleanZones == "" {
 		return 0
 	}
+	if sessionID > 0 {
+		s.mu.RLock()
+		sess, ok := s.sessions[sessionID]
+		s.mu.RUnlock()
+		if !ok || sess == nil {
+			return 0
+		}
+		cmd := fmt.Sprintf("%s 1 %s %d", prefix, cleanZones, sessionID)
+		if sess.enqueue(cmd) {
+			s.lastBroadcastMs.Store(time.Now().UnixMilli())
+			return 1
+		}
+		return 0
+	}
+
 	s.mu.RLock()
 	ids := make([]int, 0, len(s.sessions))
 	for id := range s.sessions {

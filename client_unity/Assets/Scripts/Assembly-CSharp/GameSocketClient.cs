@@ -389,14 +389,14 @@ private void ConnectWorker(string targetHost, int targetPort, bool silent) {
                 SocketReadLoop(myGen, myStream);
             });
             reader.IsBackground = true;
-            sendThread = reader;
+            receiveThread = reader;
 
             Thread writer = new Thread(delegate()
             {
                 SocketWriteLoop(myGen, myStream);
             });
             writer.IsBackground = true;
-            receiveThread = writer;
+            sendThread = writer;
 
             reader.Start();
             writer.Start();
@@ -489,7 +489,7 @@ private void SocketWriteLoop(int myGen, NetworkStream myStream) {
     }
     catch (Exception)
     {
-        CloseInternal(true, myGen, false);
+        CloseInternal(true, myGen, true);
     }
 }
 

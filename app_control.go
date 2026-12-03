@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -75,11 +76,28 @@ func (a *App) GetQuickItems() []socket.QuickItem {
 	return socket.QuickItems()
 }
 
+func containsStopAll(cmd string) bool {
+	normalized := strings.ReplaceAll(cmd, "\r\n", "\n")
+	for _, line := range strings.Split(normalized, "\n") {
+		if strings.EqualFold(strings.TrimSpace(line), "stopall") {
+			return true
+		}
+	}
+	return false
+}
+
 // SendSocketCommand gửi lệnh tới 1 session cụ thể (sessionID > 0) hoặc toàn bộ (sessionID <= 0).
 func (a *App) SendSocketCommand(sessionID int, cmd string) (int, error) {
 	clean := strings.TrimSpace(cmd)
 	if clean == "" {
 		return 0, errors.New("lệnh gửi không được để trống")
+	}
+	if containsStopAll(clean) && a.skh != nil {
+		if sessionID <= 0 {
+			a.skh.StopAll()
+		} else {
+			a.skh.Stop(sessionID)
+		}
 	}
 	if sessionID <= 0 {
 		sent := a.sock.Broadcast(clean)
@@ -91,15 +109,19 @@ func (a *App) SendSocketCommand(sessionID int, cmd string) (int, error) {
 	return 1, nil
 }
 
-// SendZoneSearch gửi lệnh "swzone" (Vào vị trí) hoặc "nzone" (Đổi khu) cho các phiên đang kết nối.
-func (a *App) SendZoneSearch(mode, zonesText string) (int, error) {
+// SendZoneSearch gửi lệnh "swzone" (Vào vị trí) hoặc "nzone" (Đổi khu) cho 1 phiên (sessionID > 0) hoặc toàn bộ (sessionID <= 0).
+func (a *App) SendZoneSearch(sessionID int, mode, zonesText string) (int, error) {
 	if mode != "swzone" && mode != "nzone" {
 		return 0, errors.New("chế độ tìm khu chỉ hỗ trợ swzone hoặc nzone")
 	}
 	if strings.TrimSpace(zonesText) == "" {
 		return 0, errors.New("vui lòng nhập danh sách khu tìm kiếm (vd: 0,1,2-14)")
 	}
-	return a.sock.SendZoneSearch(mode, zonesText), nil
+	sent := a.sock.SendZoneSearchTarget(sessionID, mode, zonesText)
+	if sessionID > 0 && sent == 0 {
+		return 0, fmt.Errorf("không tìm thấy Session #%d đang kết nối", sessionID)
+	}
+	return sent, nil
 }
 
 // GetCommandHistory trả về lịch sử mã lệnh tay đã lưu ở Data\history_code.ini.
@@ -140,7 +162,7 @@ func (a *App) GetUpSKHDefaultConfig(sessionID int) upskh.Config {
 }
 
 // StartUpSKH bắt đầu luồng Auto Up SKH độc lập cho sessionID (0 = tất cả).
-func (a *App) StartUpSKH(cfg upskh.Config) upskh.ActiveWorker {
+func (a *App) StartUpSKH(cfg upskh.Config) (upskh.ActiveWorker, error) {
 	return a.skh.Start(cfg)
 }
 

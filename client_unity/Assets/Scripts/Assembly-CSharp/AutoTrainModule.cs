@@ -42,22 +42,9 @@ public Dictionary<int, List<Part>> targetsByZone = new Dictionary<int, List<Part
 
 // RVA: 0x1BD940 Offset: 0x1BC540 VA: 0x101BD940
 private bool IsMapValid(Mob a) {
-    if (a == null)
-    {
-        return false;
-    }
-    if (GameScr.autoCombatOn)
-    {
-        return true;
-    }
-    if (a.isBigBoss() == false)
-    {
-        return true;
-    }
-    if (a.isBigBoss() == false)
-    {
-        return false;
-    }
+    if (a == null) return false;
+    if (GameScr.autoCombatOn) return true;
+    if (!a.isBigBoss()) return true;
     return skipSuperMob.value == false;
 }
 
@@ -452,6 +439,7 @@ public void perform(int a, object b) {
         {
             if (boolSetting_juf.value || gobackState.kb_jsq.value)
             {
+                AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Train);
                 trainStartTime = TimeUtils.GetCurrentTimeMillis();
                 Char me = Char.GetChar();
                 startGold = me != null ? me.xu : 0;
@@ -784,10 +772,8 @@ public override void UpdTouch_NewUI() {
 // RVA: 0x1B9CA0 Offset: 0x1B88A0 VA: 0x101B9CA0
 private void InitTrainData() {
     Char me = Char.GetChar();
-    if (me == null)
-    {
-        return;
-    }
+    if (me == null) return;
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Train)) return;
     int i = 0;
     int j = 0;
     Command cmd = null;
@@ -1000,7 +986,7 @@ private void InitTrainData() {
                 }
                 amuletTickCounter++;
             }
-            AutoCombatModule.instance.boolSetting_jrf.value = !showAnimDuringAuto.value;
+            if (AutoControlArbiter.CanWriteFastCombatFlag(AutoControlArbiter.ControlMode.Train)) AutoCombatModule.instance.boolSetting_jrf.value = !showAnimDuringAuto.value;
             if (me.currentMovePoint != null)
             {
                 me.currentMovePoint.removeAllElements();

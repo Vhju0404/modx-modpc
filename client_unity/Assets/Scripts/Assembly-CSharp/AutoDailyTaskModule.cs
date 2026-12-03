@@ -76,6 +76,7 @@ public void StartAuto() {
     {
         return;
     }
+    if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.DailyTask)) return;
     if (!GameScr.autoCombatOn)
     {
         tickCounter = tickCounter + 1;
@@ -404,6 +405,7 @@ public void perform(int a, object b) {
             }
             return;
         }
+        AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.DailyTask);
         DialogWindow.instance.Close();
         if (DelayTimerManager.instance != null)
         {

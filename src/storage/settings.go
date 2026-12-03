@@ -12,19 +12,22 @@ import (
 
 // Settings chứa toàn bộ cấu hình hiển thị và tham số khởi chạy ModX_Game.exe.
 type Settings struct {
-	HideUsername bool   `json:"hideUsername"`
-	HideProxy    bool   `json:"hideProxy"`
-	SizeClient   string `json:"sizeClient"`   // "1024 x 600", "480 x 320", hoặc "W x H" tùy chỉnh
-	ZoomLevel    string `json:"zoomLevel"`    // "-1", "1", "2", "3", "4"
-	FPS          string `json:"fps"`          // "-2", "-1", "10".."480"
-	GraphicLevel string `json:"graphicLevel"` // "-1", "0".."5"
-	ProxyClient  string `json:"proxyClient"`  // "0" (theo nick), "1" (không dùng), hoặc chuỗi proxy riêng
-	LocalEnabled bool   `json:"localEnabled"`
-	LocalAddr    string `json:"localAddr"`
-	NgrokEnabled bool   `json:"ngrokEnabled"`
-	NgrokAddr    string `json:"ngrokAddr"`
-	ExpandConfig bool   `json:"expandConfig"`
-	ExeName      string `json:"exeName"` // Tiền tố tiêu đề cửa sổ game, mặc định "ModX_"
+	HideUsername     bool   `json:"hideUsername"`
+	HideProxy        bool   `json:"hideProxy"`
+	SizeClient       string `json:"sizeClient"`   // "1024 x 600", "480 x 320", hoặc "W x H" tùy chỉnh
+	ZoomLevel        string `json:"zoomLevel"`    // "-1", "1", "2", "3", "4"
+	FPS              string `json:"fps"`          // "-2", "-1", "10".."480"
+	GraphicLevel     string `json:"graphicLevel"` // "-1", "0".."5"
+	ProxyClient      string `json:"proxyClient"`  // "0" (theo nick), "1" (không dùng), hoặc chuỗi proxy riêng
+	LocalEnabled     bool   `json:"localEnabled"`
+	LocalAddr        string `json:"localAddr"`
+	NgrokEnabled     bool   `json:"ngrokEnabled"`
+	NgrokAddr        string `json:"ngrokAddr"`
+	ExpandConfig     bool   `json:"expandConfig"`
+	ExeName          string `json:"exeName"`          // Tiền tố tiêu đề cửa sổ game, mặc định "ModX_"
+	CaptchaAutoSolve bool   `json:"captchaAutoSolve"` // Tự động giải captcha trên mọi tab game
+	CaptchaURL       string `json:"captchaUrl"`       // URL API giải captcha tùy chọn (không khóa cứng)
+	CaptchaAPIKey    string `json:"captchaApiKey"`    // API Key giải captcha dùng chung
 }
 
 // DefaultSettings trả về bộ cấu hình mặc định chuẩn MOD X · H TEAM.
@@ -109,6 +112,15 @@ func parseSettingsMap(raw map[string]string) Settings {
 	if v, ok := raw["exe_name"]; ok && strings.TrimSpace(v) != "" {
 		cfg.ExeName = strings.TrimSpace(v)
 	}
+	if v, ok := raw["captcha_auto_solve"]; ok {
+		cfg.CaptchaAutoSolve = v == "1"
+	}
+	if v, ok := raw["captcha_url"]; ok {
+		cfg.CaptchaURL = strings.TrimSpace(v)
+	}
+	if v, ok := raw["captcha_api_key"]; ok {
+		cfg.CaptchaAPIKey = strings.TrimSpace(v)
+	}
 	return cfg
 }
 
@@ -163,17 +175,20 @@ func (s *Store) SaveSettings(cfg Settings) error {
 	}
 
 	pairs := map[string]string{
-		"HideUsername":  boolToFlag(cfg.HideUsername),
-		"HideProxy":     boolToFlag(cfg.HideProxy),
-		"size_client":   strings.TrimSpace(cfg.SizeClient),
-		"zoom_level":    cfg.ZoomLevel,
-		"fps":           cfg.FPS,
-		"graphic_level": cfg.GraphicLevel,
-		"proxy_client":  cfg.ProxyClient,
-		"manager_local": formatToggleAddr(cfg.LocalEnabled, cfg.LocalAddr),
-		"manager_ngrok": formatToggleAddr(cfg.NgrokEnabled, cfg.NgrokAddr),
-		"expand_config": boolToFlag(cfg.ExpandConfig),
-		"exe_name":      cfg.ExeName,
+		"HideUsername":       boolToFlag(cfg.HideUsername),
+		"HideProxy":          boolToFlag(cfg.HideProxy),
+		"size_client":        strings.TrimSpace(cfg.SizeClient),
+		"zoom_level":         cfg.ZoomLevel,
+		"fps":                cfg.FPS,
+		"graphic_level":      cfg.GraphicLevel,
+		"proxy_client":       cfg.ProxyClient,
+		"manager_local":      formatToggleAddr(cfg.LocalEnabled, cfg.LocalAddr),
+		"manager_ngrok":      formatToggleAddr(cfg.NgrokEnabled, cfg.NgrokAddr),
+		"expand_config":      boolToFlag(cfg.ExpandConfig),
+		"exe_name":           cfg.ExeName,
+		"captcha_auto_solve": boolToFlag(cfg.CaptchaAutoSolve),
+		"captcha_url":        strings.TrimSpace(cfg.CaptchaURL),
+		"captcha_api_key":    strings.TrimSpace(cfg.CaptchaAPIKey),
 	}
 
 	tx, err := s.db.Begin()
