@@ -212,6 +212,7 @@ public void createMap(Message a) {
             if (b == 0)
             {
                 Char.GetChar().flagDefaultRx = false;
+                PetPowerRateTracker.Reset();
             }
             if (b == 1)
             {
@@ -276,6 +277,7 @@ public void createMap(Message a) {
                 mc.currStrLevel = a.dis.ReadString();
                 mc.strInfo = a.dis.ReadString();
                 mc.cPower = a.dis.ReadLong();
+                PetPowerRateTracker.RecordSample(Char.GetChar() != null ? Char.GetChar().cID : 0, mc.cPower, TimeUtils.GetCurrentTimeMillis());
                 mc.expPercent = a.dis.ReadLong();
                 mc.petStatus = a.dis.ReadByte();
                 mc.skillStateTimer = a.dis.ReadShort();

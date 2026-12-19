@@ -1964,52 +1964,13 @@ public void DrawHud(mGraphics a) {
     }
     holder = AutoPetModule.instance != null ? AutoPetModule.instance.flagShowPetInfo : null;
     mainCh = Char.GetMainChar();
+    int debuffY = iVar10 + 80;
     if (holder != null && holder.value && mainCh != null)
     {
-        font = mFont.tahoma_7_yellow;
-        text = "Đệ Tử:";
-        font.drawStringBorder(a, text, 0x14, iVar10 + 10, 0, mFont.tahoma_7_grey);
-        fontB = mFont.tahoma_7_yellow;
-        text = "Sức Mạnh: ";
-        text2 = NinjaUtil.getDate2(mainCh.cPower);
-        text = string.Concat(text, text2);
-        subY = iVar10 + 0x14;
-        fontB.drawStringBorder(a, text, 0x1e, subY, 0, mFont.tahoma_7_grey);
-        font = mFont.tahoma_7_yellow;
-        text2 = "Thể Lực: ";
-        text3 = NinjaUtil.getDate2(mainCh.skillStateTimer);
-        text4 = "/";
-        text5 = NinjaUtil.getDate2(mainCh.cMaxStamina);
-        text4 = string.Concat(text2, text3, text4, text5);
-        subY = subY + 10;
-        font.drawStringBorder(a, text4, 0x1e, subY, 0, mFont.tahoma_7_grey);
-        font = mFont.tahoma_7_yellow;
-        text2 = "HP: ";
-        text3 = NinjaUtil.getDate2(mainCh.cHP);
-        text4 = "/";
-        text5 = NinjaUtil.getDate2(mainCh.cMaxHP);
-        text4 = string.Concat(text2, text3, text4, text5);
-        uVar1 = (uint)subY;
-        font.drawStringBorder(a, text4, 0x1e, subY + 10, 0, mFont.tahoma_7_grey);
-        font = mFont.tahoma_7_yellow;
-        text = "KI: ";
-        text2 = NinjaUtil.getDate2(mainCh.cMP);
-        text3 = "/";
-        text4 = NinjaUtil.getDate2(mainCh.cMaxMP);
-        text4 = string.Concat(text, text2, text3, text4);
-        font.drawStringBorder(a, text4, 0x1e, (int)uVar1 + 0x14, 0, mFont.tahoma_7_grey);
-        fontB = mFont.tahoma_7_yellow;
-        text3 = "Sức Đánh: ";
-        text4 = NinjaUtil.getDate2(mainCh.attackPower);
-        text4 = string.Concat(text3, text4);
-        font.drawStringBorder(a, text4, 0x1e, (int)uVar1 + 0x1e, 0, mFont.tahoma_7_grey);
-        fontB = mFont.tahoma_7_yellow;
-        text4 = "Giáp: ";
-        text5 = NinjaUtil.getDate2(mainCh.armor);
-        text4 = string.Concat(text4, text5);
-        fontB.drawStringBorder(a, text4, 0x1e, (int)uVar1 + 0x28, 0, mFont.tahoma_7_grey);
+        int ownerId = Char.GetChar() != null ? Char.GetChar().cID : 0;
+        debuffY = PetPowerRateTracker.DrawPetHud(a, mainCh, ownerId, iVar10);
     }
-    DrawDebuffTimers(a, 0x14, iVar10 + 80);
+    DrawDebuffTimers(a, 0x14, debuffY);
     return;
 }
 
@@ -2057,6 +2018,7 @@ public void stopAutoCrackBall() {
 // RVA: 0x192BE0 Offset: 0x1917E0 VA: 0x10192BE0
 public void LoadGreetingConfig() {
     sessionStartTime = TimeUtils.GetCurrentTimeMillis();
+    PetPowerRateTracker.Reset();
     AutoMapEngine.instance.rebuildDynamicSteps();
     FpsSettingsModule.instance.ApplyFps();
     AutoFusionModule.instance.RefreshSettings();
