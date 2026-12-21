@@ -56,12 +56,49 @@ func ParseBulkAccounts(rawText string, format ImportFormat) ([]ParsedAccount, er
 	return result, nil
 }
 
+// IsGuestUsername trả về true nếu tên tài khoản là dạng acc User/khách (bắt đầu bằng "user", có hậu tố và không phải email).
+func IsGuestUsername(username string) bool {
+	u := strings.TrimSpace(username)
+	if len(u) <= 4 || strings.Contains(u, "@") {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(u), "user")
+}
+
+// IsGuestAccount trả về true nếu tài khoản là acc User đăng nhập không cần mật khẩu (type = 1).
+func IsGuestAccount(username, password string) bool {
+	return strings.TrimSpace(password) == "" && IsGuestUsername(username)
+}
+
+func parseServerNumber(raw string) (int, error) {
+	s := strings.TrimSpace(raw)
+	if sv, err := strconv.Atoi(s); err == nil && sv > 0 {
+		return sv, nil
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "sv") && len(lower) > 2 {
+		if sv, err := strconv.Atoi(strings.TrimSpace(s[2:])); err == nil && sv > 0 {
+			return sv, nil
+		}
+	}
+	return 0, fmt.Errorf("máy chủ phải là số nguyên dương (nhận %q)", raw)
+}
+
 func parseOneLine(line string, format ImportFormat) (ParsedAccount, error) {
 	parts := strings.Split(line, "|")
 	switch format {
 	case FormatSttTkSvMk:
 		return buildParsed(parts, 4, 1, 3, 2, -1, -1)
 	case FormatTkSvMk, "":
+		// Hỗ trợ thêm định dạng acc User xuất từ tool Up SM / Reg User: User...||7, User...||sv7 hoặc User...|7.
+		if len(parts) == 3 && strings.TrimSpace(parts[1]) == "" && IsGuestUsername(parts[0]) {
+			if _, err := parseServerNumber(parts[2]); err == nil {
+				return buildParsed(parts, 3, 0, 1, 2, -1, -1)
+			}
+		}
+		if len(parts) == 2 && IsGuestUsername(parts[0]) {
+			return buildParsed([]string{parts[0], parts[1], ""}, 3, 0, 2, 1, -1, -1)
+		}
 		return buildParsed(parts, 3, 0, 2, 1, -1, -1)
 	case FormatSttTkSvMkNote:
 		return buildParsed(parts, 5, 1, 3, 2, 4, -1)
@@ -84,9 +121,9 @@ func buildParsed(parts []string, minLen, userIdx, passIdx, svIdx, noteIdx, proxy
 	if len(parts) < minLen {
 		return ParsedAccount{}, fmt.Errorf("thiếu cột dữ liệu (cần ít nhất %d cột)", minLen)
 	}
-	sv, err := strconv.Atoi(strings.TrimSpace(parts[svIdx]))
-	if err != nil || sv <= 0 {
-		return ParsedAccount{}, fmt.Errorf("máy chủ phải là số nguyên dương (nhận %q)", parts[svIdx])
+	sv, err := parseServerNumber(parts[svIdx])
+	if err != nil {
+		return ParsedAccount{}, err
 	}
 	acc := ParsedAccount{
 		Username: strings.TrimSpace(parts[userIdx]),
@@ -99,7 +136,7 @@ func buildParsed(parts []string, minLen, userIdx, passIdx, svIdx, noteIdx, proxy
 	if proxyIdx >= 0 {
 		acc.Proxy = strings.TrimSpace(parts[proxyIdx])
 	}
-	if acc.Username == "" || acc.Password == "" {
+	if acc.Username == "" || (acc.Password == "" && !IsGuestUsername(acc.Username)) {
 		return ParsedAccount{}, errors.New("tài khoản và mật khẩu không được để trống")
 	}
 	return acc, nil

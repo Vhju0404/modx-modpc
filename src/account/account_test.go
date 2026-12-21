@@ -197,3 +197,72 @@ func TestServiceNormalizesProxyAndRejectsPipeInCredentials(t *testing.T) {
 		t.Fatal("ImportBulk(alreadyEncrypted) phải từ chối mật khẩu giải mã chứa '|'")
 	}
 }
+
+func TestGuestUserAccountsParsingAndService(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "Data", "app.data"))
+	if err != nil {
+		t.Fatalf("mở store lỗi: %v", err)
+	}
+	defer store.Close()
+
+	svc := NewService(store)
+
+	// 1. AddOne chấp nhận acc User... không mật khẩu và vẫn từ chối acc thường / email không mật khẩu.
+	added, err := svc.AddOne(AddOneInput{Username: "User987654", Password: "", Server: 7, Note: "acc guest"})
+	if err != nil {
+		t.Fatalf("AddOne acc User không mật khẩu báo lỗi: %v", err)
+	}
+	dec, err := crypto.DecryptPassword(added.Password)
+	if err != nil || dec != "" {
+		t.Fatalf("mật khẩu lưu DB của acc User phải giải mã về chuỗi rỗng, got=%q err=%v", dec, err)
+	}
+	for _, badUser := range []string{"normal_acc", "user", "user123@gmail.com"} {
+		if _, err := svc.AddOne(AddOneInput{Username: badUser, Password: "", Server: 1}); err == nil {
+			t.Fatalf("AddOne phải từ chối %q khi bỏ trống mật khẩu", badUser)
+		}
+	}
+
+	// 2. ImportBulk chấp nhận mọi biến thể acc User không mật khẩu: TK|SV|, TK|SV, User||SV, User||sv7, STT|TK|SV|, Note/Proxy.
+	bulkRaw := "User111|2|\nUser222|3\nUser333||7\nuser444||sv12\n"
+	n, err := svc.ImportBulk(ImportBulkInput{RawText: bulkRaw, Format: FormatTkSvMk})
+	if err != nil || n != 4 {
+		t.Fatalf("ImportBulk acc User (FormatTkSvMk) lỗi: n=%d err=%v", n, err)
+	}
+	if n2, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "1|User555|5||ghi chu guest|SOCKS5:10.0.0.5:1080:u:p",
+		Format:  FormatSttTkSvMkNoteProxy,
+	}); err != nil || n2 != 1 {
+		t.Fatalf("ImportBulk acc User (FormatSttTkSvMkNoteProxy) lỗi: n=%d err=%v", n2, err)
+	}
+	// Hỗ trợ cờ AlreadyEncrypted khi dòng là acc User mật khẩu rỗng.
+	if n3, err := svc.ImportBulk(ImportBulkInput{
+		RawText:          "User666|6|",
+		Format:           FormatTkSvMk,
+		AlreadyEncrypted: true,
+	}); err != nil || n3 != 1 {
+		t.Fatalf("ImportBulk acc User (AlreadyEncrypted) lỗi: n=%d err=%v", n3, err)
+	}
+	// Vẫn chặn acc thường bỏ trống mật khẩu khi ImportBulk.
+	if _, err := svc.ImportBulk(ImportBulkInput{RawText: "regular_acc|1|", Format: FormatTkSvMk}); err == nil {
+		t.Fatal("ImportBulk phải từ chối acc thường không mật khẩu")
+	}
+
+	// Kiểm chứng dữ liệu lưu trong DB khớp từng server & password rỗng.
+	all, err := store.ListAccounts()
+	if err != nil {
+		t.Fatalf("ListAccounts lỗi: %v", err)
+	}
+	if len(all) != 7 {
+		t.Fatalf("cần 7 acc trong DB, nhận %d", len(all))
+	}
+	wantServers := []int{7, 2, 3, 7, 12, 5, 6}
+	for i, acc := range all {
+		if acc.Server != wantServers[i] {
+			t.Fatalf("acc[%d] (%s) server=%d, want %d", i, acc.Username, acc.Server, wantServers[i])
+		}
+		pw, decErr := crypto.DecryptPassword(acc.Password)
+		if decErr != nil || pw != "" {
+			t.Fatalf("acc[%d] (%s) password giải mã=%q err=%v", i, acc.Username, pw, decErr)
+		}
+	}
+}

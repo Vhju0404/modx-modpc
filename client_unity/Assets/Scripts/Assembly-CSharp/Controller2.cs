@@ -1523,15 +1523,7 @@ public static void HandleConsignment(Message a) {
             {
                 return;
             }
-            if (GameCanvas.loginScr != null)
-            {
-                GameCanvas.loginScr.isLogin2 = false;
-            }
-            Service svc = (Service)(object)Service.GetInstance();
-            string acc = StorageUtil.ReadText("acc");
-            string pass = StorageUtil.ReadText("pass");
-            svc.SendAccountData(acc, pass, ServerConfig.text_hmo, 0);
-            LoginScr.isLoggingIn = true;
+            GuestAccountHelper.HandleRelogin102();
             return;
         }
         case -101:

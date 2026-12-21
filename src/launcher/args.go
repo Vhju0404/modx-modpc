@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"modx/hteam-modpc/src/account"
 	"modx/hteam-modpc/src/chung"
 	"modx/hteam-modpc/src/crypto"
 	"modx/hteam-modpc/src/storage"
@@ -54,9 +55,14 @@ func BuildLaunchArgs(acc storage.Account, cfg storage.Settings) ([]string, error
 		return nil, err
 	}
 
-	plainPass, err := crypto.DecryptPassword(acc.Password)
-	if err != nil {
-		return nil, fmt.Errorf("không giải mã được mật khẩu tài khoản #%d: %w", acc.ID, err)
+	var plainPass string
+	if strings.TrimSpace(acc.Password) == "" && account.IsGuestUsername(acc.Username) {
+		plainPass = ""
+	} else {
+		plainPass, err = crypto.DecryptPassword(acc.Password)
+		if err != nil {
+			return nil, fmt.Errorf("không giải mã được mật khẩu tài khoản #%d: %w", acc.ID, err)
+		}
 	}
 	if strings.Contains(acc.Username, "|") || strings.Contains(plainPass, "|") {
 		return nil, fmt.Errorf("tài khoản #%d hoặc mật khẩu chứa ký tự '|' không hợp lệ cho tham số CLI", acc.ID)

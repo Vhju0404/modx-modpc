@@ -131,6 +131,38 @@ func TestBuildLaunchArgsNormalizesProxySchemeAndRejectsPipe(t *testing.T) {
 	}
 }
 
+func TestBuildLaunchArgsGuestUserEmptyPassword(t *testing.T) {
+	encEmpty, err := crypto.EncryptPassword("")
+	if err != nil {
+		t.Fatalf("EncryptPassword(\"\") lỗi: %v", err)
+	}
+	cfg := storage.DefaultSettings()
+	cfg.ProxyClient = "1"
+
+	for _, tc := range []struct {
+		name string
+		pass string
+	}{
+		{"encrypted_empty", encEmpty},
+		{"raw_empty_db", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			acc := storage.Account{ID: 9, Username: "User123456", Password: tc.pass, Server: 7}
+			args, err := BuildLaunchArgs(acc, cfg)
+			if err != nil {
+				t.Fatalf("BuildLaunchArgs acc User lỗi: %v", err)
+			}
+			if len(args) != 12 {
+				t.Fatalf("cần đủ 12 tham số CLI, nhận %d", len(args))
+			}
+			gotUser, err := crypto.DecodeUTF8Hex(args[9])
+			if err != nil || gotUser != "9|User123456||7" {
+				t.Fatalf("user payload acc User sai: got=%q err=%v", gotUser, err)
+			}
+		})
+	}
+}
+
 func TestCalcGridPosition(t *testing.T) {
 	x0, y0 := CalcGridPosition(0, 1920, 1080)
 	if x0 != 0 || y0 != 0 {

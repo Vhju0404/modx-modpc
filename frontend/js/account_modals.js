@@ -19,8 +19,8 @@ window.AccountModals = (() => {
       title: "Thêm 1 tài khoản",
       confirmText: "Thêm tài khoản",
       bodyHtml: `
-        <div class="cfg-field"><label>Tài khoản *</label><input id="m-user" class="input" /></div>
-        <div class="cfg-field"><label>Mật khẩu *</label><input id="m-pass" type="password" class="input" /></div>
+        <div class="cfg-field"><label>Tài khoản *</label><input id="m-user" class="input" placeholder="Email / SĐT hoặc User..." /></div>
+        <div class="cfg-field"><label>Mật khẩu (để trống nếu là acc User)</label><input id="m-pass" type="password" class="input" placeholder="Bỏ trống nếu tài khoản là User..." /></div>
         <div class="cfg-field"><label>Máy chủ (Server) *</label><input id="m-sv" type="number" min="1" value="1" class="input" /></div>
         <div class="cfg-field"><label>Ghi chú (tùy chọn)</label><input id="m-note" class="input" /></div>
         <div class="cfg-field"><label>Proxy (tùy chọn — http:host:port:user:pass)</label><input id="m-proxy" class="input" /></div>
@@ -48,8 +48,9 @@ window.AccountModals = (() => {
       title: "Nhập nhiều tài khoản (Mỗi tài khoản 1 dòng)",
       confirmText: "Thêm danh sách",
       bodyHtml: `
-        <textarea id="m-bulk-text" class="input" rows="8" placeholder="taikhoan1|1|matkhau1&#10;taikhoan2|2|matkhau2"></textarea>
+        <textarea id="m-bulk-text" class="input" rows="8" placeholder="taikhoan1|1|matkhau1&#10;User123456|7|&#10;User123456||sv7"></textarea>
         <div class="format-grid">${radios}</div>
+        <div class="hint" style="font-size:12px;opacity:.8;margin-top:4px">Acc User (không mật khẩu): nhập dạng <code>User...|SV|</code>, <code>User...|SV</code> hoặc <code>User...||sv7</code> (chọn định dạng TK|SV|MK).</div>
         <label class="inline-check"><input type="checkbox" id="m-bulk-enc" /> Mật khẩu đã được mã hóa sẵn (3DES Base64)</label>
       `,
       onConfirm: async (box) => {

@@ -1390,19 +1390,14 @@ public void SendAccountData(string a, string b, string c, sbyte d) {
         ac.password = b;
         ac.selectedServer = ServerListScreen.ipSelect + 1;
     }
+    bool autoGuest = GuestAccountHelper.IsAutoGuest(ac);
+    if (autoGuest && GameCanvas.loginScr != null) { GameCanvas.loginScr.isLogin2 = true; }
     Message msg = CreateMessageAlt((sbyte)0);
     myWriter writer = msg.writer();
-    if (ac.coroutine_jpb == null)
-    {
-        writer.writeUTF(a);
-    }
-    else
-    {
-        writer.writeUTF(ac.username);
-    }
-    writer.writeUTF(ac.coroutine_jpb == null ? b : ac.password);
+    writer.writeUTF(ac.coroutine_jpb == null ? a : ac.username);
+    writer.writeUTF(autoGuest ? string.Empty : (ac.coroutine_jpb == null ? b : ac.password));
     writer.writeUTF(c);
-    writer.WriteByteValue(d);
+    writer.WriteByteValue(autoGuest ? (sbyte)1 : d);
     session.SendMessageQueued(msg);
     msg.cleanup();
     }

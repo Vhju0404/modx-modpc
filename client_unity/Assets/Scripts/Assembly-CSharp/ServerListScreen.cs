@@ -654,11 +654,10 @@ public void Login_New() {
         flagAcc = !string.IsNullOrEmpty(acc);
         flagUser = !string.IsNullOrEmpty(user);
     }
-    catch (Exception)
-    {
-    }
+    catch (Exception) { }
     GameCanvas.ensureProxyConnected();
     Service.GetInstance().setClientType();
+    if (GuestAccountHelper.TryAutoLogin(flagAcc, flagUser)) return;
     if (flagAcc || flagUser)
     {
         GameCanvas.loginScr.actRegisterLeft();

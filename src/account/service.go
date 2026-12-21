@@ -70,7 +70,7 @@ func (s *Service) ListForDisplay(hideUser, hideProxy bool) ([]DisplayAccount, er
 func (s *Service) AddOne(in AddOneInput) (storage.Account, error) {
 	username := strings.TrimSpace(in.Username)
 	password := strings.TrimSpace(in.Password)
-	if username == "" || password == "" {
+	if username == "" || (password == "" && !IsGuestUsername(username)) {
 		return storage.Account{}, errors.New("tài khoản và mật khẩu không được để trống")
 	}
 	if strings.Contains(username, "|") || strings.Contains(password, "|") {
@@ -127,6 +127,11 @@ func (s *Service) ImportBulk(in ImportBulkInput) (int, error) {
 			storedPass, err = crypto.EncryptPassword(item.Password)
 			if err != nil {
 				return 0, fmt.Errorf("mã hóa mật khẩu cho %s thất bại: %w", item.Username, err)
+			}
+		} else if storedPass == "" && IsGuestUsername(item.Username) {
+			storedPass, err = crypto.EncryptPassword("")
+			if err != nil {
+				return 0, fmt.Errorf("mã hóa mật khẩu rỗng cho %s thất bại: %w", item.Username, err)
 			}
 		} else {
 			decPass, decErr := crypto.DecryptPassword(storedPass)
