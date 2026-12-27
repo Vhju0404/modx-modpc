@@ -58,6 +58,15 @@ public override void OnAction() {
 
 // RVA: 0x1C0180 Offset: 0x1BED80 VA: 0x101C0180 Slot: 8
 public override void Draw(mGraphics a) {
+    if (GlassUiTheme.GlassPanel)
+    {
+        int sw = 16;
+        int sh = 9;
+        int cyGlass = y + (height - sh) / 2;
+        GlassUiTheme.DrawClippedToggle(a, x, cyGlass, sw, sh, setting != null && setting.value);
+        (GlassUiTheme.IsLightTheme ? mFont.tahoma_7b_dark : mFont.tahoma_7b_white).drawString(a, label, x + sw + 4, height / 2 + y - 5, 0);
+        return;
+    }
     int cx = x;
     int cy = height / 2 + y - 6;
     a.SetGray(0x532905);

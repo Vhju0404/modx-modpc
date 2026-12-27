@@ -3092,10 +3092,10 @@ public virtual void openItemContextMenu() {
         {
             vec.Add(new Command(mResources.MOVEOUT, this, 2011, currItem));
         }
-        GameCanvas.menu.startAt(vec, X, (selected + 1) * ITEM_HEIGHT - cmy + yScroll);
+        GameCanvas.menu.startAt(vec, X, PanelBagLayout.GetPopupY(this));
         SetCurrentItem(currItem);
     }
-    cmyLim = currentListLength * ITEM_HEIGHT - hScroll;
+    PanelBagLayout.RecalcScrollLimits(this);
 }
 
 // RVA: 0x22BC90 Offset: 0x22A890 VA: 0x1022BC90
@@ -12390,6 +12390,7 @@ public void updatePanelKeys() {
         GameCanvas.keyAsciiPress = 0;
         ((AutoController)(object)AutoController.instance).CaptureScreenshot();
     }
+    if (PanelBagLayout.TryHandleToolbarClick(this)) return;
     if (type == 0 && currentTabIndex == 1)
     {
         if (Equals(GameCanvas.panel))

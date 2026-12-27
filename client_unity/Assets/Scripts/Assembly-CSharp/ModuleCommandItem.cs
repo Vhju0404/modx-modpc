@@ -42,6 +42,12 @@ public ModuleCommandItem(string a, ICommandHandler b, int c) {
 
 // RVA: 0x1C5290 Offset: 0x1C3E90 VA: 0x101C5290 Slot: 8
 public override void Draw(mGraphics a) {
+    if (GlassUiTheme.GlassPanel)
+    {
+        GlassUiTheme.DrawClippedGlassButton(a, x, y + 3, width, 22, visible);
+        (GlassUiTheme.IsLightTheme ? mFont.tahoma_7b_dark : mFont.tahoma_7b_white).drawString(a, label, width / 2 + x, y + 9, 2);
+        return;
+    }
     Image left;
     Image mid;
     Image right;

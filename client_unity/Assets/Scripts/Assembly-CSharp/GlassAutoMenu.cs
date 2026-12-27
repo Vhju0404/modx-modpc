@@ -1,0 +1,452 @@
+// GlassAutoMenu — MOD X - H TEAM (ModX_Game).
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class GlassAutoMenu
+{
+    public static readonly GlassAutoMenu instance = new GlassAutoMenu();
+
+    private sealed class TileEntry
+    {
+        public string label;
+        public GlassIconId icon;
+        public bool isToggle;
+        public Func<bool> getToggle;
+        public Action onClick;
+        public float anim01;
+        public Rect cachedRect;
+    }
+
+    public bool IsShown;
+    public bool IsPinned;
+
+    private readonly List<TileEntry> m_tiles = new List<TileEntry>(32);
+    private bool m_tilesBuilt;
+
+    private Rect m_panelRect;
+    private Rect m_headerRect;
+    private readonly Rect[] m_swatchRects = new Rect[GlassUiTheme.ThemeCount];
+    private Rect m_pinBtnRect;
+    private Rect m_closeBtnRect;
+    private Rect m_bodyRect;
+
+    private bool m_hasCustomPos;
+    private Vector2 m_customPos;
+    private bool m_draggingWindow;
+    private Vector2 m_dragOffset;
+
+    private float m_scrollY;
+    private float m_maxScrollY;
+    private float m_lastFrameTime;
+
+    public void Open()
+    {
+        EnsureTiles();
+        if (GameCanvas.menu != null) GameCanvas.menu.showMenu = false;
+        SyncToggleAnimationsInstant();
+        IsShown = true;
+        m_draggingWindow = false;
+        m_scrollY = 0f;
+        m_lastFrameTime = Time.unscaledTime;
+    }
+
+    public void Close()
+    {
+        IsShown = false;
+        m_draggingWindow = false;
+    }
+
+    public void Toggle()
+    {
+        if (IsShown) Close(); else Open();
+    }
+
+    public bool BlocksGameInput()
+    {
+        if (!IsShown) return false;
+        if (!IsPinned || m_draggingWindow) return true;
+        ComputeLayout();
+        return m_panelRect.Contains(GetScreenMouse())
+            || (GameCanvas.bRun && m_panelRect.Contains(CanvasToScreen(GameCanvas.pxFirst, GameCanvas.pyFirst)));
+    }
+
+    public void ScrollBy(int delta) { if (IsShown && m_maxScrollY > 0f) m_scrollY = Mathf.Clamp(m_scrollY - delta * 24f, 0f, m_maxScrollY); }
+    private static Vector2 GetScreenMouse() { Vector3 p = Input.mousePosition; return new Vector2(p.x, Screen.height - p.y); }
+    private static Vector2 CanvasToScreen(int cx, int cy) { int z = mGraphics.zoomLevel > 0 ? mGraphics.zoomLevel : 1; return new Vector2(cx * z, cy * z); }
+
+    private void EnsureTiles()
+    {
+        if (m_tilesBuilt) return;
+        m_tilesBuilt = true;
+        m_tiles.Clear();
+
+        // Row 1 (8)
+        AddAction("Auto Map", GlassIconId.MapPin, () => OpenModule(AutoMapEngine.instance));
+        AddAction("Auto Skill", GlassIconId.Bolt, () => OpenModule(AutoCombatModule.instance));
+        AddAction("Auto Train", GlassIconId.Flame, () => OpenModule(AutoTrainModule.instance));
+        AddAction("Auto Nhặt", GlassIconId.Pickup, () => OpenModule(ServerScr.instance));
+        AddAction("Auto Item", GlassIconId.Bag, () => OpenModule(AutoItemModule.instance));
+        AddAction("Tàn Sát\nNgười", GlassIconId.TargetRings, () => OpenModule(AutoAttackCharModule.instance));
+        AddAction("Tự Đánh\nBoss", GlassIconId.BossSkull, () => OpenModule(AutoBossModule.instance));
+        AddAction("Thông Tin\nBoss", GlassIconId.Bell, () => OpenModule(BossNotificationModule.instance));
+
+        // Row 2 (8)
+        AddAction("Ngọc Rồng\nSao Đen", GlassIconId.Star, () => OpenModule(AutoRecallSettings.instance));
+        AddAction("Auto\nUp Đệ", GlassIconId.UserPlus, () => OpenModule(AutoPetModule.instance));
+        AddAction("Lịch Sử\nThay Đổi", GlassIconId.History, ShowChangelog);
+        AddAction("Auto Chat", GlassIconId.ChatBubble, () => OpenModule(AutoChatModule.instance));
+        AddAction("Auto\nHợp Thể", GlassIconId.UsersFusion, () => OpenModule(AutoFusionModule.instance));
+        AddAction("Auto\nDi Chuyển", GlassIconId.MoveArrows, () => OpenModule(AutoMoveSettings.instance));
+        AddAction("Auto Cộng\nChỉ Số", GlassIconId.StatChart, () => OpenModule(AutoStatUpSettings.instance));
+        AddAction("Auto\nĐậu Thần", GlassIconId.HeartBean, () => OpenModule(AutoBeanSettings.instance));
+
+        // Row 3 (8)
+        AddAction("Tự Động\nTắt Game", GlassIconId.PowerOff, () => OpenModule(AutoCloseModule.instance));
+        AddAction("Nhiệm Vụ\nHàng Ngày", GlassIconId.DailyTask, () => OpenModule(AutoDailyTaskModule.instance));
+        AddAction("Mod\nSkin", GlassIconId.SkinUser, () => OpenModule(SkinModModule.instance));
+        AddAction("Cài Đặt\nHiển Thị", GlassIconId.EyeDisplay, () => OpenModule(ZoneInfoModule.instance));
+        AddAction("Cài Đặt\nMục Tiêu", GlassIconId.Crosshair, () => OpenModule(TargetSelector.instance));
+        AddAction("Cài Đặt\nFPS", GlassIconId.SpeedFps, () => OpenModule(FpsSettingsModule.instance));
+        AddAction("Cài Đặt\nĐồ Họa", GlassIconId.PaletteGfx, () => OpenModule(GraphicsSettingsModule.instance));
+        AddAction("Hướng Dẫn\nSử Dụng", GlassIconId.HelpQuestion, () => RunControllerCmd(4));
+
+        // Row 4 (1 action + 7 inline toggles — full 8 columns)
+        AddAction("Thông Tin\nPhiên Bản", GlassIconId.InfoCircle, () => RunControllerCmd(10));
+        AddToggle("Auto Login", GlassIconId.KeyLogin,
+            () => AutoController.instance != null && AutoController.instance.coroutine_jpb != null,
+            () => AutoController.instance.perform(2, null));
+        AddToggle("Auto Đóng\nSách Cũ", GlassIconId.BookScan,
+            () => DelayTimerManager.instance != null && DelayTimerManager.instance.HasTimer(AutoController.timerScanBooks),
+            () => AutoController.instance.perform(12, null));
+        AddToggle("Loại Bỏ\nBackground", GlassIconId.ImageBg,
+            () => AutoBackgroundModule.instance != null && AutoBackgroundModule.instance.flagHideGameBackground.value,
+            ToggleBackground);
+        AddToggle("Menu Gọn", GlassIconId.MenuCompact, () => GlassUiTheme.CompactMenu, ToggleCompactMenu);
+        AddToggle("Hành Trang\nNgang", GlassIconId.BagGrid, () => GlassUiTheme.BagHorizontal, ToggleBagLayout);
+        AddToggle("Panel\nLưu Ly", GlassIconId.PanelGlass,
+            () => GlassUiTheme.GlassPanel, () => { GlassUiTheme.GlassPanel = !GlassUiTheme.GlassPanel; });
+        AddToggle("Giao Diện\nLưu Ly", GlassIconId.LayersGlass,
+            () => GlassUiTheme.GlassUi, () => { GlassUiTheme.GlassUi = !GlassUiTheme.GlassUi; });
+    }
+
+    private void AddAction(string label, GlassIconId icon, Action onClick) { m_tiles.Add(new TileEntry { label = label, icon = icon, onClick = onClick }); }
+    private void AddToggle(string label, GlassIconId icon, Func<bool> getter, Action onToggle) { m_tiles.Add(new TileEntry { label = label, icon = icon, isToggle = true, getToggle = getter, onClick = onToggle }); }
+    private void SyncToggleAnimationsInstant() { for (int i = 0; i < m_tiles.Count; i++) { TileEntry t = m_tiles[i]; if (t.isToggle && t.getToggle != null) t.anim01 = t.getToggle() ? 1f : 0f; } }
+    private void OpenModule(ModuleBase m) { if (m == null) return; if (!IsPinned) Close(); try { m.UpdTouch_NewUI(); } catch (Exception ex) { UnityEngine.Debug.LogException(ex); } }
+    private void RunControllerCmd(int cmdId) { if (!IsPinned) Close(); try { AutoController.instance.perform(cmdId, null); } catch (Exception ex) { UnityEngine.Debug.LogException(ex); } }
+    private void ToggleBackground() { try { AutoBackgroundModule.instance.perform(3, null); } catch (Exception ex) { UnityEngine.Debug.LogException(ex); } }
+    private void ToggleBagLayout() { PanelBagLayout.ToggleMode(); }
+
+    private void ToggleCompactMenu()
+    {
+        GlassUiTheme.CompactMenu = !GlassUiTheme.CompactMenu;
+        if (!GlassUiTheme.CompactMenu)
+        {
+            Close();
+            if (GameCanvas.menu != null && AutoController.instance != null)
+            {
+                GameCanvas.menu.OpenMenu(AutoController.instance.BuildAutoMenu(), 0);
+            }
+        }
+    }
+
+    private void ShowChangelog()
+    {
+        if (!IsPinned) Close();
+        try
+        {
+            AutoController.instance.ShowNpcInfoPopup(
+                "MOD X - H TEAM — Lịch Sử Thay Đổi\n" +
+                "• Hành Trang & Rương Ngang (lưới 5 cột) ⇄ Dọc giữ màu game gốc\n" +
+                "• Menu X Dark Slate 4×8 + 4 bảng màu dịu mắt trên thanh tiêu đề\n" +
+                "• Phím X / Insert mở nhanh · ESC đóng từng tầng");
+        }
+        catch (Exception ex) { UnityEngine.Debug.LogException(ex); }
+    }
+
+    private void ComputeLayout()
+    {
+        EnsureTiles();
+        float sw = Mathf.Max(320f, Screen.width);
+        float sh = Mathf.Max(220f, Screen.height);
+
+        bool narrow = sw < 540f;
+        int cols = narrow ? 4 : 8;
+        int rows = Mathf.CeilToInt((float)m_tiles.Count / cols);
+
+        float marginX = Mathf.Clamp(sw * 0.032f, 10f, 34f);
+        float marginY = Mathf.Clamp(sh * 0.065f, 10f, 44f);
+        float panelW = Mathf.Min(sw - marginX * 2f, narrow ? 480f : 960f);
+        float panelH = Mathf.Min(sh - marginY * 2f, narrow ? sh - 20f : 490f);
+
+        float padX = Mathf.Clamp(panelW * 0.022f, 8f, 20f);
+        float padBottom = Mathf.Clamp(panelH * 0.032f, 8f, 16f);
+        float headerH = Mathf.Clamp(panelH * 0.135f, 32f, 48f);
+
+        float px = m_hasCustomPos
+            ? Mathf.Clamp(m_customPos.x, 4f, Mathf.Max(4f, sw - panelW - 4f))
+            : Mathf.Floor((sw - panelW) * 0.5f);
+        float py = m_hasCustomPos
+            ? Mathf.Clamp(m_customPos.y, 4f, Mathf.Max(4f, sh - panelH - 4f))
+            : Mathf.Floor((sh - panelH) * 0.5f);
+
+        m_panelRect = new Rect(px, py, panelW, panelH);
+        m_headerRect = new Rect(px, py, panelW, headerH);
+
+        float btnSize = Mathf.Clamp(headerH * 0.68f, 22f, 32f);
+        float btnY = py + (headerH - btnSize) * 0.5f;
+        float btnGap = Mathf.Clamp(panelW * 0.01f, 6f, 10f);
+        m_closeBtnRect = new Rect(px + panelW - padX - btnSize, btnY, btnSize, btnSize);
+        m_pinBtnRect = new Rect(m_closeBtnRect.x - btnGap - btnSize, btnY, btnSize, btnSize);
+
+        float swSize = Mathf.Clamp(btnSize * 0.72f, 16f, 22f);
+        float swY = py + (headerH - swSize) * 0.5f;
+        float swGap = Mathf.Clamp(btnGap * 0.75f, 5f, 8f);
+        float swRight = m_pinBtnRect.x - btnGap * 1.6f;
+        for (int s = m_swatchRects.Length - 1; s >= 0; s--)
+        {
+            m_swatchRects[s] = new Rect(swRight - swSize, swY, swSize, swSize);
+            swRight = m_swatchRects[s].x - swGap;
+        }
+        m_bodyRect = new Rect(px + padX, py + headerH, panelW - padX * 2f, panelH - headerH - padBottom);
+
+        float gapX = Mathf.Clamp(m_bodyRect.width * 0.011f, 4f, 10f);
+        float gapY = Mathf.Clamp(m_bodyRect.height * 0.025f, 4f, 10f);
+        float tileW = (m_bodyRect.width - gapX * (cols - 1)) / cols;
+        float tileH = narrow ? Mathf.Clamp(tileW * 0.72f, 50f, 76f) : (m_bodyRect.height - gapY * (rows - 1)) / rows;
+
+        float totalContentH = rows * tileH + Mathf.Max(0, rows - 1) * gapY;
+        m_maxScrollY = Mathf.Max(0f, totalContentH - m_bodyRect.height);
+        m_scrollY = Mathf.Clamp(m_scrollY, 0f, m_maxScrollY);
+
+        for (int i = 0; i < m_tiles.Count; i++)
+        {
+            int col = i % cols;
+            int row = i / cols;
+            m_tiles[i].cachedRect = new Rect(m_bodyRect.x + col * (tileW + gapX), m_bodyRect.y + row * (tileH + gapY) - m_scrollY, tileW, tileH);
+        }
+    }
+
+    public bool Update()
+    {
+        if (!IsShown) return false;
+        ComputeLayout();
+
+        float now = Time.unscaledTime;
+        float dt = Mathf.Clamp(now - m_lastFrameTime, 0f, 0.1f);
+        m_lastFrameTime = now;
+        for (int i = 0; i < m_tiles.Count; i++)
+        {
+            TileEntry t = m_tiles[i];
+            if (t.isToggle && t.getToggle != null)
+            {
+                t.anim01 = Mathf.MoveTowards(t.anim01, t.getToggle() ? 1f : 0f, dt * 8.5f);
+            }
+        }
+
+        Vector2 startPt = CanvasToScreen(GameCanvas.pxFirst, GameCanvas.pyFirst);
+        Vector2 curPt = CanvasToScreen(GameCanvas.px, GameCanvas.py);
+
+        if (GameCanvas.isPointerClick)
+        {
+            if (m_draggingWindow) { m_draggingWindow = false; GameCanvas.resetBg(); return true; }
+            bool startIn = m_panelRect.Contains(startPt);
+            bool endIn = m_panelRect.Contains(curPt);
+            if (!startIn && !endIn)
+            {
+                if (!IsPinned) { Close(); GameCanvas.resetBg(); return true; }
+                return false;
+            }
+            GameCanvas.resetBg();
+            int swHit = HitTestSwatch(curPt);
+            if (swHit >= 0 && swHit == HitTestSwatch(startPt))
+            {
+                GlassUiTheme.ThemeId = swHit;
+            }
+            else if (m_closeBtnRect.Contains(startPt) && m_closeBtnRect.Contains(curPt)) Close();
+            else if (m_pinBtnRect.Contains(startPt) && m_pinBtnRect.Contains(curPt)) IsPinned = !IsPinned;
+            else if (m_bodyRect.Contains(curPt))
+            {
+                int idxStart = HitTestTile(startPt);
+                int idxEnd = HitTestTile(curPt);
+                if (idxEnd >= 0 && (idxEnd == idxStart || idxStart < 0))
+                {
+                    Action act = m_tiles[idxEnd].onClick;
+                    if (act != null) act();
+                }
+            }
+            return true;
+        }
+
+        if (GameCanvas.bRun)
+        {
+            if (!m_draggingWindow && m_headerRect.Contains(startPt)
+                && HitTestSwatch(startPt) < 0
+                && !m_pinBtnRect.Contains(startPt) && !m_closeBtnRect.Contains(startPt)
+                && Vector2.Distance(curPt, startPt) >= 4f)
+            {
+                m_draggingWindow = true;
+                m_dragOffset = new Vector2(startPt.x - m_panelRect.x, startPt.y - m_panelRect.y);
+            }
+            if (m_draggingWindow)
+            {
+                m_hasCustomPos = true;
+                m_customPos = new Vector2(curPt.x - m_dragOffset.x, curPt.y - m_dragOffset.y);
+                ComputeLayout();
+                return true;
+            }
+            if (m_panelRect.Contains(startPt)) return true;
+        }
+        else { m_draggingWindow = false; }
+
+        return !IsPinned || m_panelRect.Contains(GetScreenMouse());
+    }
+
+    private int HitTestSwatch(Vector2 mp)
+    {
+        for (int i = 0; i < m_swatchRects.Length; i++)
+        {
+            if (m_swatchRects[i].Contains(mp)) return i;
+        }
+        return -1;
+    }
+
+    private int HitTestTile(Vector2 mp)
+    {
+        for (int i = 0; i < m_tiles.Count; i++)
+        {
+            if (m_tiles[i].cachedRect.width > 0f && m_tiles[i].cachedRect.Contains(mp)) return i;
+        }
+        return -1;
+    }
+
+    public void Draw(mGraphics g)
+    {
+        if (!IsShown) return;
+        ComputeLayout();
+        if (g != null) g.CreateLineMaterial();
+
+        Color prevGuiColor = GUI.color;
+        Matrix4x4 prevMatrix = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        GUI.color = Color.white;
+
+        try
+        {
+            Vector2 mp = GetScreenMouse();
+            float outerRadius = Mathf.Clamp(m_panelRect.height * 0.042f, 10f, 18f);
+            float tileRadius = Mathf.Clamp(m_panelRect.height * 0.032f, 7f, 13f);
+
+            UiPalette pal = GlassUiTheme.Current;
+            GlassUiTheme.DrawGlassBackdrop(m_panelRect, outerRadius, 7.0f);
+            if (pal.IsLight)
+            {
+                Rect hdrBg = new Rect(m_panelRect.x + 1f, m_panelRect.y + 1f, m_panelRect.width - 2f, m_headerRect.height - 6f);
+                GlassUiTheme.DrawRoundedFill(hdrBg, pal.HeaderFill, Mathf.Max(0f, outerRadius - 1f));
+                GlassUiTheme.DrawRoundedFill(new Rect(hdrBg.x, hdrBg.y + hdrBg.height * 0.55f, hdrBg.width, hdrBg.height * 0.45f), pal.HeaderFill, 0f);
+                GlassUiTheme.DrawRoundedFill(new Rect(hdrBg.x, hdrBg.yMax, hdrBg.width, 1f), pal.Divider, 0f);
+            }
+
+            int titleFontSize = Mathf.Clamp(Mathf.RoundToInt(m_headerRect.height * 0.42f), 12, 19);
+            float titleLeft = m_bodyRect.x + 2f;
+            float titleRight = m_swatchRects[0].x - 8f;
+            Rect titleRect = new Rect(titleLeft, m_headerRect.y, Mathf.Max(60f, titleRight - titleLeft), m_headerRect.height - (pal.IsLight ? 4f : 0f));
+            GlassUiTheme.DrawShadowedLabel(titleRect, "Menu Auto  ·  " + pal.Name, GlassUiTheme.GetTitleStyle(titleFontSize), true);
+
+            for (int s = 0; s < m_swatchRects.Length; s++)
+            {
+                Rect sr = m_swatchRects[s];
+                bool sel = (s == GlassUiTheme.ThemeId);
+                bool hov = !DialogWindow.instance.isShown && sr.Contains(mp);
+                GlassUiTheme.DrawRoundedFill(sr, GlassUiTheme.GetPalette(s).Swatch, sr.width * 0.5f);
+                Color ring = sel ? Color.white : new Color(1f, 1f, 1f, hov ? 0.80f : 0.40f);
+                GlassUiTheme.DrawRoundedBorder(sr, ring, sel ? 2.2f : 1f, sr.width * 0.5f);
+            }
+
+            DrawCircleHeaderButton(m_pinBtnRect, GlassIconId.HeaderPin, !DialogWindow.instance.isShown && m_pinBtnRect.Contains(mp), IsPinned);
+            DrawCircleHeaderButton(m_closeBtnRect, GlassIconId.HeaderClose, !DialogWindow.instance.isShown && m_closeBtnRect.Contains(mp), false);
+
+            GUI.BeginGroup(m_bodyRect);
+            int labelFontSize = Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(m_panelRect.width / 60f, m_panelRect.height / 28f)), 9, 14);
+            GUIStyle labelStyle = GlassUiTheme.GetCardLabelStyle(labelFontSize);
+
+            for (int i = 0; i < m_tiles.Count; i++)
+            {
+                TileEntry t = m_tiles[i];
+                Rect localRect = new Rect(t.cachedRect.x - m_bodyRect.x, t.cachedRect.y - m_bodyRect.y, t.cachedRect.width, t.cachedRect.height);
+                if (localRect.yMax < 0f || localRect.y > m_bodyRect.height) continue;
+
+                bool hovered = !DialogWindow.instance.isShown && m_bodyRect.Contains(mp) && t.cachedRect.Contains(mp);
+                GlassUiTheme.DrawGlassCard(localRect, tileRadius, hovered, t.isToggle && t.anim01 > 0.5f);
+                if (t.isToggle) DrawToggleTileContent(localRect, t, labelStyle);
+                else DrawActionTileContent(localRect, t, labelStyle);
+            }
+            GUI.EndGroup();
+        }
+        finally { GUI.color = prevGuiColor; GUI.matrix = prevMatrix; }
+    }
+
+    private static void DrawCircleHeaderButton(Rect rect, GlassIconId iconId, bool hovered, bool active)
+    {
+        float r = rect.width * 0.5f;
+        Color fill = active
+            ? new Color(0.20f, 0.80f, 0.72f, hovered ? 0.58f : 0.42f)
+            : (hovered ? new Color(1f, 1f, 1f, 0.24f) : new Color(1f, 1f, 1f, 0.11f));
+        Color border = active
+            ? new Color(0.56f, 0.98f, 0.90f, 0.80f)
+            : new Color(1f, 1f, 1f, hovered ? 0.72f : 0.42f);
+
+        GlassUiTheme.DrawRoundedFill(rect, fill, r);
+        GlassUiTheme.DrawRoundedBorder(rect, border, 1f, r);
+
+        Texture2D icon = GlassIconAtlas.Get(iconId);
+        if (icon != null)
+        {
+            float iconSize = rect.width * 0.56f;
+            GUI.DrawTexture(new Rect(rect.x + (rect.width - iconSize) * 0.5f, rect.y + (rect.height - iconSize) * 0.5f, iconSize, iconSize), icon, ScaleMode.ScaleToFit, true);
+        }
+    }
+
+    private static void DrawActionTileContent(Rect rect, TileEntry tile, GUIStyle labelStyle)
+    {
+        float iconSize = Mathf.Clamp(Mathf.Min(rect.width * 0.28f, rect.height * 0.31f), 14f, 24f);
+        float topPad = Mathf.Clamp(rect.height * 0.12f, 5f, 12f);
+        Rect iconRect = new Rect(rect.x + (rect.width - iconSize) * 0.5f, rect.y + topPad, iconSize, iconSize);
+        Texture2D icon = GlassIconAtlas.Get(tile.icon);
+        if (icon != null)
+        {
+            Color prev = GUI.color;
+            GUI.color = GlassUiTheme.Current.IconTint;
+            GUI.DrawTexture(iconRect, icon, ScaleMode.ScaleToFit, true);
+            GUI.color = prev;
+        }
+
+        float textTop = iconRect.yMax + 2f;
+        GlassUiTheme.DrawShadowedLabel(new Rect(rect.x + 3f, textTop, rect.width - 6f, Mathf.Max(14f, rect.yMax - textTop - 3f)), tile.label, labelStyle, false);
+    }
+
+    private static void DrawToggleTileContent(Rect rect, TileEntry tile, GUIStyle labelStyle)
+    {
+        float padX = Mathf.Clamp(rect.width * 0.10f, 5f, 10f);
+        float topPad = Mathf.Clamp(rect.height * 0.12f, 5f, 11f);
+        float iconSize = Mathf.Clamp(Mathf.Min(rect.width * 0.24f, rect.height * 0.28f), 13f, 21f);
+        float switchH = Mathf.Clamp(rect.height * 0.23f, 12f, 18f);
+        float switchW = Mathf.Max(switchH * 1.45f, Mathf.Min(rect.width - padX * 2f - iconSize - 4f, switchH * 1.95f));
+        float rowCenterY = rect.y + topPad + Mathf.Max(iconSize, switchH) * 0.5f;
+
+        Texture2D icon = GlassIconAtlas.Get(tile.icon);
+        if (icon != null)
+        {
+            Color prev = GUI.color;
+            GUI.color = GlassUiTheme.Current.IconTint;
+            GUI.DrawTexture(new Rect(rect.x + padX, rowCenterY - iconSize * 0.5f, iconSize, iconSize), icon, ScaleMode.ScaleToFit, true);
+            GUI.color = prev;
+        }
+
+        GlassUiTheme.DrawToggleSwitch(new Rect(rect.xMax - padX - switchW, rowCenterY - switchH * 0.5f, switchW, switchH), tile.anim01);
+
+        float textTop = rowCenterY + Mathf.Max(iconSize, switchH) * 0.5f + 2f;
+        GlassUiTheme.DrawShadowedLabel(new Rect(rect.x + 3f, textTop, rect.width - 6f, Mathf.Max(14f, rect.yMax - textTop - 3f)), tile.label, labelStyle, false);
+    }
+}

@@ -446,6 +446,9 @@ public void OpenMenu() {
                 DialogWindow.instance.Update();
                 done = true;
             }
+            if (!done && GlassAutoMenu.instance.IsShown && GlassAutoMenu.instance.Update()) {
+                done = true;
+            }
             AutoController ac = (AutoController)(object)AutoController.instance;
             if (!done && ac.bh_jon != null && ac.bh_jon.isShow) {
                 ac.bh_jon.initChatTextField();
@@ -506,7 +509,7 @@ public void OpenMenu() {
     }
     Panel gsx = (Panel)(object)GameCanvas.panel;
     if (gsx != null && !gsx.isShow) {
-        if (!DialogWindow.instance.isShown) {
+        if (!DialogWindow.instance.isShown && !GlassAutoMenu.instance.BlocksGameInput()) {
             if (ChatPopup.serverChatPopUp == null && GameCanvas.currentScreen != null) {
                 GameCanvas.currentScreen.Update();
             }
@@ -776,6 +779,8 @@ public void scrollMouse(int a) {
     if (GameCanvas.currentScreen is GameScr) {
         if (DialogWindow.instance.isShown) {
             DialogWindow.instance.scrollBy(a);
+        } else if (GlassAutoMenu.instance.IsShown) {
+            GlassAutoMenu.instance.ScrollBy(a);
         }
     }
 }
@@ -944,6 +949,10 @@ public void keyPressed(int a) {
     }
     if (DialogWindow.instance.isShown) {
         DialogWindow.instance.handleKeyPress(a);
+        return;
+    }
+    if (GlassAutoMenu.instance.IsShown && a == 0x78) {
+        GlassAutoMenu.instance.Close();
         return;
     }
     if (GameCanvas.currentScreen != null) {
@@ -1319,7 +1328,8 @@ public void perform(int a, object b) {
             return;
         }
         case 8885: {
-            ServerConfig.dd_hmr.Exit();
+            GameCanvas.CloseMenu();
+            Main.exit();
             return;
         }
         case 8886: {
@@ -2215,6 +2225,7 @@ public void PaintTop(mGraphics a) {
         }
     }
     TopNotifyBanner.Paint(g_arg);
+    if (GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Draw(g_arg); }
     if (DialogWindow.instance.isShown) {
         DialogWindow.instance.Draw(g_arg);
     }

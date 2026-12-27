@@ -266,6 +266,21 @@ private void checkInput() {
         Vector3 pos = Input.mousePosition;
         ServerConfig.manager.pointerPressed((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
     }
+    if (Event.current != null && Event.current.type == EventType.KeyDown)
+    {
+        if (Event.current.keyCode == KeyCode.Escape)
+        {
+            if (GameCanvas.currentDialog != null && GameCanvas.currentDialog.center != null && GameCanvas.currentDialog.center.idAction == 0x22b2) { GameCanvas.CloseMenu(); return; }
+            if (DialogWindow.instance != null && DialogWindow.instance.isShown) { DialogWindow.instance.Close(); return; }
+            if (GameCanvas.menu != null && GameCanvas.menu.showMenu) { GameCanvas.menu.showMenu = false; return; }
+            if (GlassAutoMenu.instance != null && GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Close(); return; }
+        }
+        else if (Event.current.keyCode == KeyCode.Insert)
+        {
+            if (AutoController.instance != null) AutoController.instance.OpenMenu();
+            return;
+        }
+    }
     if (Input.anyKeyDown)
     {
         if (Event.current.type == EventType.KeyDown)

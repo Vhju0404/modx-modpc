@@ -63,14 +63,28 @@ public void scrollBy(int a) {
 public void Draw(mGraphics a) {
     
     a.CreateLineMaterial();
-    a.SetGray(0x165b56);
-    a.FillRect(x, y, width, height);
-    a.SetGray(0xdac9b4);
-    a.FillRect(x + 1, y + 0x1a, width - 2, height - 0x1b);
-    a.SetGray(0x52aa9d);
-    a.FillRect(x + 1, y + 1, width - 2, 0x18);
+    bool glassMode = GlassUiTheme.GlassPanel;
+    if (glassMode)
+    {
+        bool closeHover = GameCanvas.pxMouse >= x + width - 24 && GameCanvas.pxMouse <= x + width
+            && GameCanvas.pyMouse >= y && GameCanvas.pyMouse <= y + 25;
+        GlassUiTheme.DrawDialogGlassFrame(x, y, width, height, 0x1a, closeHover);
         mFont.tahoma_7b_white.drawStringBorder(a, title, width / 2 + x, y + 7, mFont.CENTER, mFont.tahoma_7b_dark);
+    }
+    else
+    {
+        a.SetGray(0x165b56);
+        a.FillRect(x, y, width, height);
+        a.SetGray(0xdac9b4);
+        a.FillRect(x + 1, y + 0x1a, width - 2, height - 0x1b);
+        a.SetGray(0x52aa9d);
+        a.FillRect(x + 1, y + 1, width - 2, 0x18);
+        mFont.tahoma_7b_white.drawStringBorder(a, title, width / 2 + x, y + 7, mFont.CENTER, mFont.tahoma_7b_dark);
+    }
         a.setClip(contentX, contentY, contentWidth, contentHeight);
+        GlassUiTheme.IsDrawingGlassPanel = glassMode && !GlassUiTheme.IsLightTheme;
+        try
+        {
         int yOff = 0;
         int pairCount = 0;
         for (int i = 0; i < items.Count; i++)
@@ -110,6 +124,11 @@ public void Draw(mGraphics a) {
             {
                 item.Draw(a);
             }
+        }
+        }
+        finally
+        {
+            GlassUiTheme.IsDrawingGlassPanel = false;
         }
         if (0 < items.Count)
         {
@@ -206,6 +225,13 @@ public void Update() {
             GameCanvas.resetBg();
             return;
         }
+    }
+    if (GlassUiTheme.GlassPanel && !isDragging && GameCanvas.isPointerDown && GameCanvas.isPointerJustRelease && GameCanvas.isPointerClick
+        && GameCanvas.isPointer(x + width - 24, y, 24, 25))
+    {
+        Close();
+        GameCanvas.resetBg();
+        return;
     }
         for (int i = 0; i < items.Count; i++)
         {

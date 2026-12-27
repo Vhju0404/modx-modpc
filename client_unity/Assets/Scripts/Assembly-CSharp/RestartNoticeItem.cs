@@ -40,7 +40,7 @@ public override void OnAction() {
     if (value == 6 || old == 6)
     {
         StorageUtil.SaveValue("ui_default", value == 6 ? 1 : 0);
-        GameCanvas.startOK("Vui Lòng Khởi Động Lại Game Để Hệ Thống Cập Nhật Lại Giao Diện!", 0x22b5, null);
+        GameCanvas.startOK("Vui Lòng Khởi Động Lại Game Để Hệ Thống Cập Nhật Lại Giao Diện!", 0x22b2, null);
     }
 }
 

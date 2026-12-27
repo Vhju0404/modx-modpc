@@ -1506,10 +1506,10 @@ public void perform(int a, object b) {
             return;
         case 4:
             ShowNpcInfoPopup(
-                "|0|Phím tắt: A Tự đánh | E Hồi sinh | N Tự nhặt\n" +
-                "|0|S Đổi mục tiêu | V Tới mục tiêu | M Đổi khu\n" +
-                "|0|J/K/L Chuyển map | X Menu Auto | W Chụp ảnh\n" +
-                "|0|Chat: k<khu>, gm<map>, s<tốc độ>, ts/tts, gb/tgb, ak");
+                "Phím tắt: A Tự đánh · E Hồi sinh · N Tự nhặt\n" +
+                "S Đổi mục tiêu · V Tới mục tiêu · M Đổi khu\n" +
+                "J/K/L Chuyển map · X / Insert Menu Auto · W Chụp ảnh\n" +
+                "Chat: k<khu>, gm<map>, s<tốc độ>, ts/tts, gb/tgb, ak");
             return;
         case 5:
             return;
@@ -1573,6 +1573,13 @@ public void perform(int a, object b) {
             {
                 stringSet_jqq.Remove(remIt.GetFullName());
             }
+            return;
+        case 20:
+            GlassUiTheme.CompactMenu = !GlassUiTheme.CompactMenu;
+            if (GlassUiTheme.CompactMenu) GlassAutoMenu.instance.Open();
+            return;
+        case 21:
+            PanelBagLayout.ToggleMode();
             return;
         default:
             return;
@@ -1656,12 +1663,10 @@ public IEnumerator RunRefreshLoop() {
     return state;
 }
 
-private void ShowNpcInfoPopup(string text) {
-    Char me10 = Char.GetChar();
-    int planetIdx = (me10 != null && GameScr.ds_hvx != null && GameScr.ds_hvx.intGrid_ikg != null && me10.planet >= 0 && me10.planet < GameScr.ds_hvx.intGrid_ikg.Length) ? me10.planet : 0;
-    int[] row = (GameScr.ds_hvx != null && GameScr.ds_hvx.intGrid_ikg != null && GameScr.ds_hvx.intGrid_ikg.Length > planetIdx) ? GameScr.ds_hvx.intGrid_ikg[planetIdx] : null;
-    int avatarId = (row != null && row.Length > 2) ? row[2] : 0;
-    ChatPopup.CreateSimple(text, 100000, new Npc(5, 0, -100, 100, 5, avatarId));
+public void ShowNpcInfoPopup(string text) {
+    string clean = (text ?? string.Empty).Replace("|0|", string.Empty).Trim();
+    if (string.IsNullOrEmpty(clean)) return;
+    GameCanvas.startOK(clean, 0x22b2, null);
 }
 
 // RVA: 0x18D270 Offset: 0x18BE70 VA: 0x1018D270
@@ -2046,6 +2051,7 @@ public void Update() {
 
 // RVA: 0x192B70 Offset: 0x191770 VA: 0x10192B70
 public void OpenMenu() {
+  if (GlassUiTheme.CompactMenu) { GlassAutoMenu.instance.Toggle(); return; }
   GameCanvas.menu.OpenMenu(BuildAutoMenu(), 0);
 }
 
@@ -2855,6 +2861,7 @@ public void HandleMenuCommand(int a) {
         }
         case 0x78:
         {
+            if (GlassUiTheme.CompactMenu) { GlassAutoMenu.instance.Toggle(); return; }
             Menu menu78 = GameCanvas.menu;
             MyVector vec78 = BuildAutoMenu();
             if (menu78 != null)
@@ -4076,6 +4083,8 @@ public MyVector BuildAutoMenu() {
     vec.Add(new Command("Cài Đặt\nMục Tiêu", this, 1, TargetSelector.instance));
     vec.Add(new Command("Cài Đặt\nFPS", this, 1, FpsSettingsModule.instance));
     vec.Add(new Command("Cài Đặt\nĐồ Họa", this, 1, GraphicsSettingsModule.instance));
+    vec.Add(new Command(string.Concat("Hành Trang\n", GlassUiTheme.BagHorizontal ? "[Ngang]" : "[Dọc]"), this, 21, null));
+    vec.Add(new Command(string.Concat("Menu Gọn\n", GlassUiTheme.CompactMenu ? "[Status: ON]" : "[Status: OFF]"), this, 20, null));
     vec.Add(new Command("Hướng Dẫn\nSử Dụng", this, 4, null));
     vec.Add(new Command("Thông Tin\nPhiên Bản", this, 10, null));
     return vec;

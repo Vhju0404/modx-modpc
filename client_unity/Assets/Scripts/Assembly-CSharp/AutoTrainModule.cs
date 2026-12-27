@@ -347,6 +347,10 @@ public Mob GetMapById(int a) {
         }
         return best;
     }
+    if (a == 0)
+    {
+        return TrainFarmOptimizer.SelectBestMob(this, me);
+    }
     int bestDist = 0x7fffffff;
     if (GameScr.autoCombatOn)
     {
@@ -1097,42 +1101,7 @@ private void InitTrainData() {
             {
                 return;
             }
-            Skill best = null;
-            if (GameScr.keySkill != null)
-            {
-                for (i = 0; i < GameScr.keySkill.Length; i++)
-                {
-                    Skill sk = GameScr.keySkill[i];
-                    if (sk == null || sk.paintCanNotUseSkill || sk.template == null || sk.template.icon_nes == null)
-                    {
-                        continue;
-                    }
-                    if (!sk.template.icon_nes.value)
-                    {
-                        continue;
-                    }
-                    if (me.cMP < sk.GetRemainCooldown())
-                    {
-                        continue;
-                    }
-                    if (sk.template.type == 0x13 && me.protectEff)
-                    {
-                        continue;
-                    }
-                    if (sk.template.type == 0xD && me.isMonkey > 0)
-                    {
-                        continue;
-                    }
-                    if (sk.template.type == 0xC && me.bossTimerEnd > 0)
-                    {
-                        continue;
-                    }
-                    if (best == null || sk.coolDown > best.coolDown)
-                    {
-                        best = sk;
-                    }
-                }
-            }
+            Skill best = TrainFarmOptimizer.PickBestTrainSkill(me);
             if (best != null)
             {
                 bool useIt = true;
@@ -1153,6 +1122,7 @@ private void InitTrainData() {
                 }
                 if (target == null)
                 {
+                    TrainFarmOptimizer.StepAirHoverKeep(me);
                     return;
                 }
                 if (me.isActionLocked)
@@ -1170,21 +1140,29 @@ private void InitTrainData() {
                     return;
                 }
                 {
-                int range = skInfo.rangeMove;
-                if (Math.Abs(target.xFirst - me.cx) <= range && Math.Abs(target.yFirst - me.cy) <= range)
+                int standX, standY;
+                TrainFarmOptimizer.ComputeStandPosition(this, me, target, out standX, out standY);
+                if (!TrainFarmOptimizer.NeedsResync(target) && TrainFarmOptimizer.IsWithinAttackRange(me, target, me.myskill))
                 {
+                    TrainFarmOptimizer.StepAirHoverKeep(me);
                     return;
                 }
+                int range = skInfo.rangeMove;
                 long now2 = TimeUtils.GetCurrentTimeMillis();
-                if (now2 - lastMoveTime < 200)
+                if (now2 - lastMoveTime < 150)
                 {
                     return;
                 }
                 lastMoveTime = now2;
+                if (TrainFarmOptimizer.IsFlyingMob(target) || TrainFarmOptimizer.NeedsResync(target))
+                {
+                    SetRange(standX, standY);
+                    return;
+                }
                 bool moved = false;
                 int tries = 0;
             ZoneSearch:
-                if (Math.Abs(target.xFirst - me.cx) > range || Math.Abs(target.yFirst - me.cy) > range)
+                if (Math.Abs(standX - me.cx) > range || Math.Abs(standY - me.cy) > range)
                 {
                     if (TileMap.mapTileWidth <= 0)
                     {
@@ -1193,12 +1171,13 @@ private void InitTrainData() {
                     if (targetRefs == null || targetRefs.Count == 0)
                     {
                         int start = GetCountInRange(me.cx, me.cy - 1);
-                        int end = GetCountInRange(target.xFirst, target.yFirst - 1);
+                        int end = GetCountInRange(standX, standY - 1);
                         targetRefs = FindTargetsInZone(start, end);
                         if (targetRefs == null || targetRefs.Count == 0)
                         {
                             targetRefs = null;
-                            goto ZoneCheck;
+                            TrainFarmOptimizer.StepBoundedToward(me, standX, standY, 108, false);
+                            return;
                         }
                         int v = targetRefs[0].type;
                         me.cx = (v % TileMap.mapTileWidth) * TileMap.size + TileMap.size / 2;
@@ -1206,7 +1185,7 @@ private void InitTrainData() {
                         goto ZoneMoved;
                     }
                     Part last = targetRefs[targetRefs.Count - 1];
-                    if (last.type == GetCountInRange(target.xFirst, target.yFirst - 1))
+                    if (last.type == GetCountInRange(standX, standY - 1))
                     {
                         for (int s = 0; s < targetRefs.Count - 1; s++)
                         {
@@ -1251,6 +1230,7 @@ private void InitTrainData() {
             }
             if (me.mobFocus == null)
             {
+                TrainFarmOptimizer.StepAirHoverKeep(me);
                 return;
             }
             me.cDir = me.cx < me.mobFocus.x ? 1 : -1;
@@ -1258,11 +1238,14 @@ private void InitTrainData() {
             {
                 goto HandleAutoAnim;
             }
-            if (Math.Abs(me.cx - me.mobFocus.xFirst) < 0x33 && Math.Abs(me.cy - me.mobFocus.yFirst) < 0x33)
+            if (!TrainFarmOptimizer.NeedsResync(me.mobFocus) && TrainFarmOptimizer.IsWithinAttackRange(me, me.mobFocus, me.myskill))
             {
+                TrainFarmOptimizer.StepAirHoverKeep(me);
                 goto HandleAutoAnim;
             }
-            SetRange(me.mobFocus.xFirst, me.mobFocus.yFirst);
+            int blinkX, blinkY;
+            TrainFarmOptimizer.ComputeStandPosition(this, me, me.mobFocus, out blinkX, out blinkY);
+            SetRange(blinkX, blinkY);
             return;
         HandleAutoAnim:
             if (!showAnimDuringAuto.value)

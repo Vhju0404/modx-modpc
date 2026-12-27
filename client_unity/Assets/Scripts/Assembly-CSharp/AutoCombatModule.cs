@@ -1323,18 +1323,16 @@ public void CastSkill() {
     }
     if (GameScr.autoCombatOn)
     {
+        if (!TrainFarmOptimizer.OnAttackMob(target, now)) return;
         cur.lastTimeUseThisSkill = now;
         SendSkillPacket(target);
         return;
     }
-    if (cur.dx * 5 / 3 < Math.Abs(target.xFirst - me.cx))
+    if (!TrainFarmOptimizer.IsWithinAttackRange(me, target, cur))
     {
         return;
     }
-    if (cur.dy * 5 / 3 < Math.Abs(target.yFirst - me.cy))
-    {
-        return;
-    }
+    if (!TrainFarmOptimizer.OnAttackMob(target, now)) return;
     cur.lastTimeUseThisSkill = now;
     SendSkillPacket(target);
 }
@@ -1625,6 +1623,7 @@ public void SendSkillPacket(IEntity a) {
                 else
                 {
                     msg.writer().WriteByteValue(mob.mobId);
+                    TrainFarmOptimizer.AppendAoEMobs(msg.writer(), Char.GetChar(), mob);
                 }
 
     } catch { return; }

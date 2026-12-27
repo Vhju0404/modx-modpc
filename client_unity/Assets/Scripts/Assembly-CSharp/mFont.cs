@@ -164,6 +164,13 @@ public void DrawTextAligned(mGraphics a, string b, int c, int d, int e, sbyte f)
         color1.r = (float)((colorValue >> 16) & 0xff) * 0.00390625f;
         color1.g = (float)((colorValue >> 8) & 0xff) * 0.00390625f;
         color1.b = (float)(colorValue & 0xff) * 0.00390625f;
+        if (GlassUiTheme.IsDrawingGlassPanel)
+        {
+            Color remapped = GlassUiTheme.RemapGlassFontColor(effectiveAlign, color1);
+            color1.r = remapped.r;
+            color1.g = remapped.g;
+            color1.b = remapped.b;
+        }
     }
     else
     {

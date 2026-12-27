@@ -708,7 +708,7 @@ public override void updateKeySkill() {
     Panel self = (Panel)(object)this;
     self.currentListLength = Char.GetChar().arrItemBox.Length;
     self.ITEM_HEIGHT = 0x1a;
-    self.cmyLim = self.currentListLength * self.ITEM_HEIGHT - self.hScroll;
+    PanelBagLayout.RecalcScrollLimits(self);
     if (self.cmyLim < 0)
     {
         self.cmyLim = 9;
@@ -1207,7 +1207,7 @@ public override void openItemContextMenu() {
     if (self.currItem == null)
     {
         self.cp = null;
-        self.cmyLim = self.currentListLength * self.ITEM_HEIGHT - self.hScroll;
+        PanelBagLayout.RecalcScrollLimits(self);
         return;
     }
     Char chr = Char.GetChar();
@@ -1218,21 +1218,26 @@ public override void openItemContextMenu() {
         Command cmd = new Command(mResources.MOVEOUT, (ICommandHandler)(object)this, 0x7db, cur);
         vec.Add(cmd);
     }
-    GameCanvas.menu.startAt(vec, self.X, ((self.selected + 1) * self.ITEM_HEIGHT - self.cmy) + self.yScroll);
+    GameCanvas.menu.startAt(vec, self.X, PanelBagLayout.GetPopupY(self));
     self.SetCurrentItem(self.currItem);
-    self.cmyLim = self.currentListLength * self.ITEM_HEIGHT - self.hScroll;
+    PanelBagLayout.RecalcScrollLimits(self);
     return;
 }
 
 // RVA: 0x1CD460 Offset: 0x1CC060 VA: 0x101CD460 Slot: 24
 public override void paintDefaultBody(mGraphics a) {
+    if (PanelBagLayout.TryPaintBoxGrid(this, a)) return;
     Panel self = (Panel)(object)this;
         a.SetGray(0xff0000);
-        a.setClip(self.xScroll, self.yScroll, self.wScroll, self.hScroll);
+        PanelBagLayout.PaintToolbar(self, a, true);
+        int baseY = PanelBagLayout.GetContentTopY(self);
+        int viewH = PanelBagLayout.GetContentViewH(self);
+        a.setClip(self.xScroll, baseY, self.wScroll, viewH);
         a.Translate(0, -self.cmy);
     try {
         Char ch = Char.GetChar();
             self.currentListLength = ch.arrItemBox.Length;
+            PanelBagLayout.SyncScrollLimits(self);
             int i = 0;
             while (true)
             {
@@ -1241,15 +1246,10 @@ public override void paintDefaultBody(mGraphics a) {
                     break;
                 }
                 int x20 = self.xScroll + 0x24;
-                int rowY = self.ITEM_HEIGHT * i + self.yScroll;
-                if (rowY - self.cmy <= self.yScroll + self.hScroll && self.yScroll - self.ITEM_HEIGHT <= rowY - self.cmy)
+                int rowY = self.ITEM_HEIGHT * i + baseY;
+                if (rowY - self.cmy <= baseY + viewH && baseY - self.ITEM_HEIGHT <= rowY - self.cmy)
                 {
-                    int color = 0xf9ff4a;
-                    if (i != self.selected)
-                    {
-                        color = 0xe7dfd2;
-                    }
-                    a.SetGray(color);
+                    a.SetGray(i == self.selected ? 0xf9ff4a : 0xe7dfd2);
                     a.DrawRect(x20, rowY, self.wScroll - 0x24, self.ITEM_HEIGHT - 2, 3);
                     a.DrawImage(dl_kao, self.xScroll - 2, rowY - 2);
                     Item item = ch.arrItemBox[i];
@@ -1637,20 +1637,26 @@ public override void paintOverlayHook(mGraphics a) {
             Item[] bag = ch.arrItemBag;
             Item[] box = Char.GetChar().arrItemBody;
                 self.currentListLength = box.Length + bag.Length;
-                a.setClip(self.xScroll, self.yScroll, self.wScroll, self.hScroll);
+                bool isGrid = PanelBagLayout.IsGridView(self);
+                PanelBagLayout.PaintToolbar(self, a, false);
+                PanelBagLayout.SyncScrollLimits(self);
+                int baseY = PanelBagLayout.GetContentTopY(self);
+                int viewH = PanelBagLayout.GetContentViewH(self);
+                a.setClip(self.xScroll, baseY, self.wScroll, viewH);
                 a.Translate(0, -self.cmy);
     try {
+                int rowLimit = isGrid ? box.Length : self.currentListLength;
                 int i = 0;
                 while (true)
                 {
-                    if (self.currentListLength <= i)
+                    if (rowLimit <= i)
                     {
                         break;
                     }
                     int boxCount = box.Length;
                     int x1c = self.xScroll + 0x24;
-                    int rowY = self.ITEM_HEIGHT * i + self.yScroll;
-                    if (rowY - self.cmy <= self.yScroll + self.hScroll && self.yScroll - self.ITEM_HEIGHT <= rowY - self.cmy)
+                    int rowY = self.ITEM_HEIGHT * i + baseY;
+                    if (rowY - self.cmy <= baseY + viewH && baseY - self.ITEM_HEIGHT <= rowY - self.cmy)
                     {
                         Item item;
                         if (i < boxCount)
@@ -1661,20 +1667,7 @@ public override void paintOverlayHook(mGraphics a) {
                         {
                             item = bag[i - boxCount];
                         }
-                        int color;
-                        if (i == self.selected)
-                        {
-                            color = 0xf9ff4a;
-                        }
-                        else
-                        {
-                            color = 0xefece7;
-                            if (i < boxCount)
-                            {
-                                color = 0xe7dfd2;
-                            }
-                        }
-                        a.SetGray(color);
+                        a.SetGray(i == self.selected ? 0xf9ff4a : (i < boxCount ? 0xe7dfd2 : 0xefece7));
                         a.DrawRect(self.xScroll + 0x24, rowY, self.wScroll - 0x24, self.ITEM_HEIGHT - 2, 3);
                         if (item != null && item.isSelect)
                         {
@@ -1685,16 +1678,7 @@ public override void paintOverlayHook(mGraphics a) {
                                 a.DrawRect(self.xScroll - 1, rowY - 1, 0x24, self.ITEM_HEIGHT, 3);
                             }
                         }
-                        Image iconImg;
-                        if (i < boxCount)
-                        {
-                            iconImg = dl_kap;
-                        }
-                        else
-                        {
-                            iconImg = dl_kao;
-                        }
-                        a.DrawImage(iconImg, self.xScroll - 2, rowY - 2);
+                        a.DrawImage(i < boxCount ? dl_kap : dl_kao, self.xScroll - 2, rowY - 2);
                         if (item != null)
                         {
                             string text = "";
@@ -1838,6 +1822,10 @@ public override void paintOverlayHook(mGraphics a) {
                         }
                     }
                     i++;
+                }
+                if (isGrid)
+                {
+                    PanelBagLayout.PaintBagGridItems(this, self, a, bag, box.Length, baseY + box.Length * self.ITEM_HEIGHT + PanelBagLayout.BodyToGridGap);
                 }
     } catch (Exception) {
     }
@@ -2110,7 +2098,7 @@ public override void panelActionHook() {
             }
         }
     }
-    GameCanvas.menu.startAt(vec, self.X, ((self.selected + 1) * self.ITEM_HEIGHT - self.cmy) + self.yScroll);
+    GameCanvas.menu.startAt(vec, self.X, PanelBagLayout.GetPopupY(self));
     self.SetCurrentItem(self.currItem);
     return;
 }
@@ -3042,7 +3030,7 @@ public override void moveCamera() {
             else
             {
                 self.pointerDownFirstX = -1000;
-                self.selected = self.ITEM_HEIGHT > 0 ? (GameCanvas.py - self.yScroll + self.cmtoY) / self.ITEM_HEIGHT : -1;
+                self.selected = PanelBagLayout.HitTestItem(self, GameCanvas.px, GameCanvas.py);
                 if (self.currentListLength <= self.selected)
                 {
                     self.selected = -1;
@@ -3095,7 +3083,7 @@ public override void moveCamera() {
             self.cmRun = 0;
             self.cmtoY = self.cmy;
             self.pointerDownFirstX = -1000;
-            self.selected = self.ITEM_HEIGHT > 0 ? (GameCanvas.py - self.yScroll + self.cmtoY) / self.ITEM_HEIGHT : -1;
+            self.selected = PanelBagLayout.HitTestItem(self, GameCanvas.px, GameCanvas.py);
             if (self.currentListLength <= self.selected)
             {
                 self.selected = -1;
@@ -3283,7 +3271,7 @@ public override void updateKeyBoxBag(bool a) {
     int count = Char.GetChar().arrItemBody.Length + Char.GetChar().arrItemBag.Length;
     self.currentListLength = count;
     self.ITEM_HEIGHT = 0x1a;
-    self.cmyLim = count * self.ITEM_HEIGHT - self.hScroll;
+    PanelBagLayout.RecalcScrollLimits(self);
     int v = self.intArray_lxg[self.currentTabIndex];
     self.cmtoY = v;
     self.cmy = v;
