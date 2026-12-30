@@ -158,7 +158,16 @@ public override void UpdateAlt() {
         ServerListScreen.loadScreen = true;
         GameCanvas.LoadBg(0x12);
     }
-    ServerListScreen.bigOk = true;
+    if (ServerListScreen.loadScreen)
+    {
+        ServerListScreen.bigOk = true;
+    }
+    else
+    {
+        ServerListScreen.bigOk = false;
+        ServerListScreen.isGetData = false;
+        init();
+    }
     int svIdx = ServerListScreen.ipSelect;
     if (ServerListScreen.serverNames_mwp != null && ServerListScreen.serverNames_mwp.Length > 0)
     {
@@ -212,6 +221,8 @@ private void update() {
 
 // RVA: 0x265850 Offset: 0x264450 VA: 0x10265850 Slot: 4
 public override void Update() {
+    MaintenanceGuard.TickMainThread();
+    MaintenanceGuard.HandleWaitingBannerInput();
     if (ServerListScreen.loadScreen)
     {
         if (AutoController.instance != null && AutoController.instance.isKeyVerified == false)
@@ -440,6 +451,10 @@ public void perform(int a, object b) {
         center = new Command(string.Empty, this, 4, null);
         if (ServerListScreen.isGetData == false)
         {
+            if (!Socks5Session.GetInstance().IsConnected())
+            {
+                ServerListScreen.updateDeleteData();
+            }
             Service.GetInstance().requestResource(1, null);
             if (GameCanvas.isTouch == false)
             {
@@ -654,11 +669,10 @@ public void Login_New() {
         flagAcc = !string.IsNullOrEmpty(acc);
         flagUser = !string.IsNullOrEmpty(user);
     }
-    catch (Exception)
-    {
-    }
+    catch (Exception) { }
     GameCanvas.ensureProxyConnected();
     Service.GetInstance().setClientType();
+    if (GuestAccountHelper.TryAutoLogin(flagAcc, flagUser)) return;
     if (flagAcc || flagUser)
     {
         GameCanvas.loginScr.actRegisterLeft();
@@ -911,6 +925,7 @@ public override void Paint(mGraphics a) {
                 }
             }
         }
+        MaintenanceGuard.DrawWaitingBanner(a);
         base.Paint(a);
 }
 
@@ -1106,7 +1121,16 @@ public void Set_UI_New() {
         ServerListScreen.loadScreen = true;
         GameCanvas.LoadBg(0x12);
     }
-    ServerListScreen.bigOk = true;
+    if (ServerListScreen.loadScreen)
+    {
+        ServerListScreen.bigOk = true;
+    }
+    else
+    {
+        ServerListScreen.bigOk = false;
+        ServerListScreen.isGetData = false;
+        init();
+    }
     int svIdx = ServerListScreen.ipSelect;
     if (ServerListScreen.serverNames_mwp != null && ServerListScreen.serverNames_mwp.Length > 0)
     {

@@ -16,7 +16,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   try {
     await window.MT.waitReady();
-    onEvent("socket:status", (st) => window.ControlTab.renderSocketStatus(st));
+    onEvent("socket:status", (st) => {
+      window.ControlTab.renderSocketStatus(st);
+      if (window.AccountsTab && window.AccountsTab.updateLiveSessions) {
+        window.AccountsTab.updateLiveSessions(st ? st.sessions : []);
+      }
+      if (window.UpSKHAndAboutTab && window.UpSKHAndAboutTab.updateLiveSessions) {
+        window.UpSKHAndAboutTab.updateLiveSessions(st ? st.sessions : []);
+      }
+    });
     onEvent("socket:cmd_error", (ev) => {
       if (!ev) return;
       const sid = ev.sessionId > 0 ? `#${ev.sessionId} ` : "";
@@ -24,6 +32,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       toast(`Lệnh ${sid}báo lỗi${cmd}: ${ev.message || "Không xác định"}`, "err");
     });
     onEvent("upskh:changed", (list) => window.UpSKHAndAboutTab.renderActiveUpSKH(list));
+    onEvent("skh:loot", (ev) => window.UpSKHAndAboutTab.appendLootEvent(ev));
     onEvent("updater:progress", (p) => window.UpSKHAndAboutTab.renderUpdateProgress(p));
     await window.AccountsTab.init();
     await window.ControlTab.init();

@@ -112,6 +112,10 @@ public void RefreshMenu(MyVector a, int b) {
 
 // RVA: 0x1F0830 Offset: 0x1EF430 VA: 0x101F0830
 public void OpenMenu(MyVector a, int b) {
+    if (GlassModMenuBridge.TryShowModMenuAsGlassDialog(a, b))
+    {
+        return;
+    }
     openedViaRefresh = false;
     if (showMenu)
     {

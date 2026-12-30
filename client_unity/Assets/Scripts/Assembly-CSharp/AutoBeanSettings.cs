@@ -90,9 +90,11 @@ public void loadSavedSettings() {
         {
             LoadSettings(array);
         }
-        if (kb_jhw.value)
+        else
         {
             perform(1, null);
+            perform(2, null);
+            perform(3, null);
         }
 
     } catch { }
@@ -114,6 +116,9 @@ public void LoadSettings(sbyte[] a) {
         eatBeanHpPercentInput.SetText(eatBeanHpPercent.value.ToString());
         eatBeanMpInput.SetText(eatBeanMpValue.value.ToString());
         eatBeanMpPercentInput.SetText(eatBeanMpPercent.value.ToString());
+        perform(1, null);
+        perform(2, null);
+        perform(3, null);
 
     } catch { }
 }

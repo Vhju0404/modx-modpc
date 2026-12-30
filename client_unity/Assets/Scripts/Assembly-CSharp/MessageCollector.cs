@@ -174,9 +174,9 @@ private Message readMessage() {
     int length;
     if (!Socks5Session.useEncryption)
     {
-        sbyte h1 = r.ReadSByte();
+        byte h1 = (byte)r.ReadSByte();
         byte h2 = (byte)r.ReadSByte();
-        length = ((int)h1 & 0xff00) | h2;
+        length = (h1 << 8) | h2;
     }
     else
     {

@@ -378,6 +378,7 @@ public sbyte[] SaveSettings() {
     {
         w.WriteInt3(v);
     }
+    AutoSettingsPersistHelper.AppendStunFlags(w, this);
     return w.ToBytes();
 }
 
@@ -439,6 +440,7 @@ public void SaveStunLists() {
             stunTargetCharIdInput.SetText(string.Join(",", stunTargetCharIds));
             stunTargetNameInput.SetText(string.Join(",", stunTargetNames));
             stunTargetClanIdInput.SetText(string.Join(",", stunTargetClanIds));
+            AutoSettingsPersistHelper.LoadStunFlagsFromGlobal(this);
             goto fallback;
         }
 
@@ -876,88 +878,37 @@ public void perform(int a, object b) {
         }
         case 10:
         {
+            AutoSettingsPersistHelper.CommitStunInputs(this);
             StorageUtil.WriteSBytes(GetCharKey(), SaveSettings());
+            if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Auto Stun Cho Tài Khoản!", 0);
             return;
         }
         case 11:
             try {
-            {
+                AutoSettingsPersistHelper.CommitStunInputs(this);
                 if ((int)Application.platform != 11 && (int)Application.platform != 8)
                 {
                     CrossProcessFileIo.WriteTextAtomic("Data\\stun_char_id.ini", string.Join(",", stunTargetCharIds));
                     CrossProcessFileIo.WriteTextAtomic("Data\\stun_char_name.ini", string.Join(",", stunTargetNames));
                     CrossProcessFileIo.WriteTextAtomic("Data\\stun_clan_id.ini", string.Join(",", stunTargetClanIds));
-                    return;
                 }
                 StorageUtil.WriteSBytes(settingsKey, SaveSettings());
+                if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Auto Stun Cho Toàn Bộ!", 0);
                 return;
-            }
             } catch { }
             break;
         case 12:
             StorageUtil.SaveText(GetCharKey());
             if ((int)Application.platform != 11 && (int)Application.platform != 8)
             {
-                try {
-                stunTargetCharIds.Clear();
-                string text = CrossProcessFileIo.ReadTextSafe("Data\\stun_char_id.ini");
-                if (text != null)
-                {
-                    string[] parts = text.Split(',');
-                    if (parts != null)
-                    {
-                        for (int i = 0; i < parts.Length; i++)
-                        {
-                            int parsed;
-                            if (int.TryParse(parts[i].Trim(), out parsed))
-                            {
-                                stunTargetCharIds.Add(parsed);
-                            }
-                        }
-                    }
-                }
-                } catch { stunTargetCharIds.Clear(); }
-                try {
-                stunTargetNames.Clear();
-                string text2 = CrossProcessFileIo.ReadTextSafe("Data\\stun_char_name.ini");
-                if (text2 != null)
-                {
-                    string[] parts2 = text2.Split(',');
-                    if (parts2 != null)
-                    {
-                        for (int i = 0; i < parts2.Length; i++)
-                        {
-                            string trimmed = parts2[i].Trim();
-                            if (trimmed.Length > 0)
-                            {
-                                stunTargetNames.Add(trimmed);
-                            }
-                        }
-                    }
-                }
-                } catch { stunTargetNames.Clear(); }
-                try {
-                stunTargetClanIds.Clear();
-                string text3 = CrossProcessFileIo.ReadTextSafe("Data\\stun_clan_id.ini");
-                if (text3 != null)
-                {
-                    string[] parts3 = text3.Split(',');
-                    if (parts3 != null)
-                    {
-                        for (int i = 0; i < parts3.Length; i++)
-                        {
-                            int parsed;
-                            if (int.TryParse(parts3[i].Trim(), out parsed))
-                            {
-                                stunTargetClanIds.Add(parsed);
-                            }
-                        }
-                    }
-                }
-                } catch { stunTargetClanIds.Clear(); }
+                try { stunTargetCharIds.Clear(); foreach (string p in (CrossProcessFileIo.ReadTextSafe("Data\\stun_char_id.ini") ?? "").Split(',')) { int v; if (int.TryParse(p.Trim(), out v)) stunTargetCharIds.Add(v); } } catch { stunTargetCharIds.Clear(); }
+                try { stunTargetNames.Clear(); foreach (string p in (CrossProcessFileIo.ReadTextSafe("Data\\stun_char_name.ini") ?? "").Split(',')) { string t = p.Trim(); if (t.Length > 0) stunTargetNames.Add(t); } } catch { stunTargetNames.Clear(); }
+                try { stunTargetClanIds.Clear(); foreach (string p in (CrossProcessFileIo.ReadTextSafe("Data\\stun_clan_id.ini") ?? "").Split(',')) { int v; if (int.TryParse(p.Trim(), out v)) stunTargetClanIds.Add(v); } } catch { stunTargetClanIds.Clear(); }
                 stunTargetCharIdInput.SetText(string.Join(",", stunTargetCharIds));
                 stunTargetNameInput.SetText(string.Join(",", stunTargetNames));
                 stunTargetClanIdInput.SetText(string.Join(",", stunTargetClanIds));
+                AutoSettingsPersistHelper.LoadStunFlagsFromGlobal(this);
+                UpdTouch_NewUI();
                 return;
             }
             sbyte[] data = StorageUtil.ReadSBytes(settingsKey);
@@ -1056,6 +1007,7 @@ public void LoadSkillSettings(sbyte[] a) {
                     stunTargetCharIdInput.SetText(string.Join(",", stunTargetCharIds));
                     stunTargetNameInput.SetText(string.Join(",", stunTargetNames));
                     stunTargetClanIdInput.SetText(string.Join(",", stunTargetClanIds));
+                    AutoSettingsPersistHelper.ReadStunFlags(reader, this);
                     return;
                 }
             }
@@ -1211,6 +1163,11 @@ public string GetConfigKey() {
 }
 
 [CompilerGenerated]
+public void ArmPetAttackTimer(bool enable) {
+    if (!enable) { DelayTimerManager.instance.RemoveTimer(stunTimerKey); return; }
+    DelayTimerManager.instance.ScheduleTimer(stunTimerKey, 1000f, new Action(TickAutoStun));
+}
+
 // RVA: 0x1B2990 Offset: 0x1B1590 VA: 0x101B2990
 private void TickAutoStun() {
     BuildStunList();

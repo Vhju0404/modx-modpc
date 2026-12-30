@@ -23,24 +23,16 @@ public string value; // 0xC
 public int number; // 0x10
 public string text; // 0x14
 public string extra; // 0x18
+public bool isConfigured;
+public bool isValid;
 
 // Methods
 
 // RVA: 0x1E3A00 Offset: 0x1E2600 VA: 0x101E3A00
 public ProxyInfo(string a) {
-    string[] parts = a.Split(':');
-    name = parts[0].Trim().ToLowerInvariant();
-    value = parts[1].Trim();
-    number = int.Parse(parts[2].Trim());
-    if (parts.Length < 4)
-    {
-        return;
-    }
-    text = parts[3];
-    if (parts.Length >= 5)
-    {
-        extra = parts[4];
-    }
+    string trimmed = a != null ? a.Trim() : string.Empty;
+    isConfigured = trimmed.Length > 0 && !string.Equals(trimmed, "null", StringComparison.OrdinalIgnoreCase);
+    isValid = ProxyTunnelHelper.ParseProxy(trimmed, out name, out value, out number, out text, out extra);
 }
 }
 

@@ -49,21 +49,55 @@ func TestParseAllStandardFormats(t *testing.T) {
 }
 
 func TestValidateProxy(t *testing.T) {
-	if err := ValidateProxyLine("http:127.0.0.1:8080:user:pass"); err != nil {
-		t.Fatalf("proxy http hợp lệ bị báo lỗi: %v", err)
+	validCases := []struct {
+		in   string
+		want string
+	}{
+		{"http:127.0.0.1:8080:user:pass", "http:127.0.0.1:8080:user:pass"},
+		{"socks5:10.0.0.1:1080:user:pass", "socks5:10.0.0.1:1080:user:pass"},
+		{"socks5://u-country-VN-session-abc:p1234@lite.proxy.example:9696", "socks5:lite.proxy.example:9696:u-country-VN-session-abc:p1234"},
+		{"SOCKS5H://user1:pass1@proxy.example.io:1080/", "socks5:proxy.example.io:1080:user1:pass1"},
+		{"http://user2:pass2@1.2.3.4:8080", "http:1.2.3.4:8080:user2:pass2"},
+		{"https://user3:p@ss:3@1.2.3.4:8443", "http:1.2.3.4:8443:user3:p@ss:3"},
+		{"socks5://10.0.0.2:1080", "socks5:10.0.0.2:1080"},
+		{"http://10.0.0.2:8080", "http:10.0.0.2:8080"},
+		{"http:1.1.1.1:80", "http:1.1.1.1:80"},
+		{"socks5:1.1.1.1:1080", "socks5:1.1.1.1:1080"},
+		{"user4:pass4@5.6.7.8:3128", "http:5.6.7.8:3128:user4:pass4"},
+		{"socks5:user5:pass5@5.6.7.8:1080", "socks5:5.6.7.8:1080:user5:pass5"},
+		{"5.6.7.8:8080:user6:pass6", "http:5.6.7.8:8080:user6:pass6"},
+		{"5.6.7.8:8080", "http:5.6.7.8:8080"},
 	}
-	if err := ValidateProxyLine("socks5:10.0.0.1:1080:user:pass"); err != nil {
-		t.Fatalf("proxy socks5 hợp lệ bị báo lỗi: %v", err)
+	for _, tc := range validCases {
+		if err := ValidateProxyLine(tc.in); err != nil {
+			t.Fatalf("proxy hợp lệ %q bị báo lỗi: %v", tc.in, err)
+		}
+		got := NormalizeProxyLine(tc.in)
+		if got != tc.want {
+			t.Fatalf("NormalizeProxyLine(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+		// Bất biến round-trip: chuẩn hóa lại chuỗi chuẩn (kể cả mật khẩu chứa '@' và ':') phải giữ nguyên 100%.
+		if err := ValidateProxyLine(got); err != nil {
+			t.Fatalf("round-trip ValidateProxyLine(%q) lỗi: %v", got, err)
+		}
+		if got2 := NormalizeProxyLine(got); got2 != tc.want {
+			t.Fatalf("round-trip NormalizeProxyLine(%q) = %q, want %q", got, got2, tc.want)
+		}
 	}
 	badCases := []string{
 		"",
 		"ftp:1.1.1.1:21:u:p",
-		"http:1.1.1.1:80",
+		"ftp://u:p@1.1.1.1:21",
+		"socks4://1.1.1.1:1080",
 		"http::80:u:p",
+		"socks5://u:p@:9696",
 		"http:127.0.0.1:not_a_port:u:p",
 		"http:127.0.0.1:0:u:p",
 		"socks5:127.0.0.1:65536:u:p",
 		"http:127.0.0.1 :8080:u:p",
+		"socks5://u:p@host_no_port",
+		"socks5://:onlypass@1.1.1.1:1080",
+		"socks5:1.1.1.1:1080:onlyuser",
 	}
 	for _, bad := range badCases {
 		if err := ValidateProxyLine(bad); err == nil {
@@ -195,5 +229,88 @@ func TestServiceNormalizesProxyAndRejectsPipeInCredentials(t *testing.T) {
 		AlreadyEncrypted: true,
 	}); err == nil {
 		t.Fatal("ImportBulk(alreadyEncrypted) phải từ chối mật khẩu giải mã chứa '|'")
+	}
+}
+
+func TestGuestUserAllowsEmptyPasswordAcrossAddOneAndBulk(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "Data", "app.data"))
+	if err != nil {
+		t.Fatalf("mở store lỗi: %v", err)
+	}
+	defer store.Close()
+
+	svc := NewService(store)
+
+	// 1. AddOne: User ảo để trống mật khẩu phải hợp lệ, giải mã ra chuỗi rỗng.
+	guest, err := svc.AddOne(AddOneInput{Username: "User1000000010", Password: "", Server: 22})
+	if err != nil {
+		t.Fatalf("AddOne phải cho phép User ảo không mật khẩu: %v", err)
+	}
+	dec, err := crypto.DecryptPassword(guest.Password)
+	if err != nil || dec != "" {
+		t.Fatalf("mật khẩu giải mã của User ảo phải là chuỗi rỗng, got=%q err=%v", dec, err)
+	}
+
+	// Tài khoản thường (email/sđt) để trống mật khẩu vẫn phải bị từ chối.
+	if _, err := svc.AddOne(AddOneInput{Username: "user@gmail.com", Password: "", Server: 1}); err == nil {
+		t.Fatal("AddOne phải từ chối email để trống mật khẩu")
+	}
+	if _, err := svc.AddOne(AddOneInput{Username: "0121865202", Password: "", Server: 1}); err == nil {
+		t.Fatal("AddOne phải từ chối SĐT để trống mật khẩu")
+	}
+
+	// 2. ImportBulk: hỗ trợ đủ dạng User|SV, User|SV|, STT|User|SV, User|SV||note, User|SV||proxy
+	n, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "User1000000011|22\nUser1000000012|22|\n",
+		Format:  FormatTkSvMk,
+	})
+	if err != nil || n != 2 {
+		t.Fatalf("ImportBulk TK|SV|MK cho User ảo lỗi: n=%d err=%v", n, err)
+	}
+	n2, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "1|User1000000013|22\n2|User1000000014|22|\n",
+		Format:  FormatSttTkSvMk,
+	})
+	if err != nil || n2 != 2 {
+		t.Fatalf("ImportBulk STT|TK|SV|MK cho User ảo lỗi: n=%d err=%v", n2, err)
+	}
+	n3, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "User1000000015|22||acc ao|http:1.1.1.1:8080:u:p\n",
+		Format:  FormatTkSvMkNoteProxy,
+	})
+	if err != nil || n3 != 1 {
+		t.Fatalf("ImportBulk full cho User ảo lỗi: n=%d err=%v", n3, err)
+	}
+	// Hỗ trợ thêm kiểu xuất từ Auto Up Zin: User||sv4, User||super3, User|sv7, 1|User||super3
+	n4, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "User1000000021||sv4\nUser1000000022||super3\nUser1000000023|sv7\nUser1000000024||22\n",
+		Format:  FormatTkSvMk,
+	})
+	if err != nil || n4 != 4 {
+		t.Fatalf("ImportBulk User||sv / User||super3 lỗi: n=%d err=%v", n4, err)
+	}
+	all, err := store.ListAccounts()
+	if err != nil {
+		t.Fatalf("ListAccounts lỗi: %v", err)
+	}
+	tail := all[len(all)-4:]
+	wantSvs := []int{4, 22, 7, 22}
+	for i, want := range wantSvs {
+		if tail[i].Server != want {
+			t.Fatalf("dòng %d (%s): want sv=%d, got sv=%d", i, tail[i].Username, want, tail[i].Server)
+		}
+	}
+	n5, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "1|User1000000025||super3\n2|User1000000026|sv13\n",
+		Format:  FormatSttTkSvMk,
+	})
+	if err != nil || n5 != 2 {
+		t.Fatalf("ImportBulk STT|User||super3 / sv13 lỗi: n=%d err=%v", n5, err)
+	}
+	if _, err := svc.ImportBulk(ImportBulkInput{
+		RawText: "normal_acc|22|\n",
+		Format:  FormatTkSvMk,
+	}); err == nil {
+		t.Fatal("ImportBulk phải từ chối tài khoản thường để trống mật khẩu")
 	}
 }

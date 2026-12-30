@@ -311,6 +311,7 @@ public sbyte[] SaveSettings() {
     writer.WriteBool(flagUseNormalCapsule.value);
     writer.WriteBool(kb_jez.value);
     writer.WriteInt3(mapLoadDelayMs.value);
+    AutoSettingsPersistHelper.AppendMapFlags(writer, this);
     return writer.ToBytes();
 }
 
@@ -379,13 +380,8 @@ public void rebuildDynamicSteps() {
         AddCaptionStep(0x59, Char.GetChar().planet + 0x15, 0x21, new string[] { "Về nhà", "Home", "House" });
         AddCaptionStep(0x5a, Char.GetChar().planet + 0x15, 0x22, new string[] { "Về nhà", "Home", "House" });
         AddCaptionStep(0x5b, Char.GetChar().planet + 0x15, 0x23, new string[] { "Về nhà", "Home", "House" });
-        sbyte[] data = StorageUtil.ReadSBytes(getAccountStorageKey());
-        if (data == null) {
-            data = StorageUtil.ReadSBytes(storageKey);
-        }
-        if (data != null) {
-            LoadSettings(data);
-        }
+        sbyte[] data = StorageUtil.ReadSBytes(getAccountStorageKey()) ?? StorageUtil.ReadSBytes(storageKey);
+        if (data != null) LoadSettings(data);
 
     } catch { }
     Close();
@@ -831,6 +827,7 @@ public void LoadSettings(sbyte[] a) {
         kb_jez.value = reader.ReadBool();
         mapLoadDelayMs.value = reader.read();
         mapLoadDelayInput.SetText(mapLoadDelayMs.value.ToString());
+        AutoSettingsPersistHelper.ReadMapFlags(reader, this);
 
     } catch { }
 }

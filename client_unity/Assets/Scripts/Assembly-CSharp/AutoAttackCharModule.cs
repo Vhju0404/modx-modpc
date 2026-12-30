@@ -121,6 +121,7 @@ public void Start() {
     } catch { excludedClanIds.Clear(); }
         clanListInput.SetText(string.Join(",", excludedCharIds));
         hpBelowInput.SetText(string.Join(",", excludedClanIds));
+        AutoSettingsPersistHelper.LoadAttackCharGlobalFlagsOnly(this);
     } catch { }
         return;
     }
@@ -145,6 +146,7 @@ public sbyte[] SerializeSettings() {
     {
         writer.WriteInt3(id);
     }
+    AutoSettingsPersistHelper.AppendAttackCharFlags(writer, this);
     return writer.ToBytes();
 }
 
@@ -284,15 +286,16 @@ public void perform(int a, object b) {
             break;
         }
         case 7:
+            AutoSettingsPersistHelper.CommitAttackCharInputs(this);
             StorageUtil.WriteSBytes(BuildListText(), SerializeSettings());
             return;
         case 8:
             try {
+                AutoSettingsPersistHelper.CommitAttackCharInputs(this);
                 if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer)
                 {
                     CrossProcessFileIo.WriteTextAtomic("Data\\char_id_exclusion.ini", string.Join(",", excludedCharIds));
                     CrossProcessFileIo.WriteTextAtomic("Data\\clan_id_exclusion.ini", string.Join(",", excludedClanIds));
-                    return;
                 }
                 StorageUtil.WriteSBytes(globalStorageKey, SerializeSettings());
                 return;
@@ -305,31 +308,17 @@ public void perform(int a, object b) {
                 try {
                 excludedCharIds.Clear();
                 string text = CrossProcessFileIo.ReadTextSafe("Data\\char_id_exclusion.ini") ?? string.Empty;
-                string[] parts = text.Split(',');
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    int parsed;
-                    if (System.Int32.TryParse(parts[i].Trim(), out parsed))
-                    {
-                        excludedCharIds.Add(parsed);
-                    }
-                }
+                foreach (string p in text.Split(',')) { int v; if (int.TryParse(p.Trim(), out v)) excludedCharIds.Add(v); }
                 } catch { excludedCharIds.Clear(); }
                 try {
                 excludedClanIds.Clear();
                 string text2 = CrossProcessFileIo.ReadTextSafe("Data\\clan_id_exclusion.ini") ?? string.Empty;
-                string[] parts2 = text2.Split(',');
-                for (int i = 0; i < parts2.Length; i++)
-                {
-                    int parsed2;
-                    if (System.Int32.TryParse(parts2[i].Trim(), out parsed2))
-                    {
-                        excludedClanIds.Add(parsed2);
-                    }
-                }
+                foreach (string p in text2.Split(',')) { int v; if (int.TryParse(p.Trim(), out v)) excludedClanIds.Add(v); }
                 } catch { excludedClanIds.Clear(); }
                 clanListInput.SetText(string.Join(",", excludedCharIds));
                 hpBelowInput.SetText(string.Join(",", excludedClanIds));
+                AutoSettingsPersistHelper.LoadAttackCharGlobalFlagsOnly(this);
+                UpdTouch_NewUI();
                 return;
             }
             {
@@ -494,6 +483,7 @@ public void LoadSettings(sbyte[] a) {
         }
         clanListInput.SetText(string.Join(",", excludedCharIds));
         hpBelowInput.SetText(string.Join(",", excludedClanIds));
+        AutoSettingsPersistHelper.ReadAttackCharFlags(reader, this);
 
     } catch { }
 }
@@ -516,7 +506,6 @@ public void Stop() {
     {
         return;
     }
-    ((AutoCombatModule)(object)AutoCombatModule.instance).boolSetting_jrf.value = true;
     if (planetFlags[3].value && GameScr.ll_hpz != null)
     {
         bool needScan = false;
@@ -568,6 +557,8 @@ public void Stop() {
     {
         return;
     }
+    ((AutoCombatModule)(object)AutoCombatModule.instance).boolSetting_jrf.value = true;
+    me.mobFocus = null;
     if (me.isResetMove)
     {
         return;

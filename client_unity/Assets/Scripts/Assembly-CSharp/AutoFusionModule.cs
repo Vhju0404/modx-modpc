@@ -89,6 +89,7 @@ public sbyte[] SerializeSettings() {
     packetWriter.WriteInt3(fusionDelaySec.value);
     packetWriter.WriteInt3(splitDelaySec.value);
     packetWriter.WriteBool(flagFusionByHp.value);
+    AutoSettingsPersistHelper.AppendFusionFlags(packetWriter, this);
     return packetWriter.ToBytes();
 }
 
@@ -314,6 +315,7 @@ public void LoadSettings(sbyte[] a) {
         splitDelayInput.SetText(fusionDelaySec.value.ToString());
         unfuseDelayInput.SetText(splitDelaySec.value.ToString());
         flagFusionByHp.value = packetReader.ReadBool();
+        AutoSettingsPersistHelper.ReadFusionFlags(packetReader, this);
 
     } catch { }
 }

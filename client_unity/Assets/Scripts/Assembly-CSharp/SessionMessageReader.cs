@@ -79,9 +79,9 @@ private Message ReadMessage() {
     int length;
     if (!Session_ME2.getKeyComplete)
     {
-        sbyte h1 = (sbyte)r.ReadByte();
+        byte h1 = r.ReadByte();
         byte h2 = r.ReadByte();
-        length = ((int)h1 & 0xff00) | h2;
+        length = (h1 << 8) | h2;
     }
     else
     {
@@ -160,14 +160,17 @@ public void RunReceiveLoop() {
                 Thread.Sleep(5);
                 continue;
             }
-            try
+            if (Main.isPC)
             {
-                Thread.Sleep(5);
-            }
-            catch
-            {
-                mSystem.println("LOI NHAN  MESS THU 2");
-                continue;
+                try
+                {
+                    Thread.Sleep(5);
+                }
+                catch
+                {
+                    mSystem.println("LOI NHAN  MESS THU 2");
+                    continue;
+                }
             }
         }
     }

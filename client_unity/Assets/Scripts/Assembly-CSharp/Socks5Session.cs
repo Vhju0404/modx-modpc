@@ -262,8 +262,13 @@ private void connectWorker() {
       Socks5Session.messageHandler.SetActive(Socks5Session.isConnected);
     }
   }
-  catch (Exception)
+  catch (Exception ex)
   {
+    if (string.IsNullOrEmpty(MobileTcpConnector.LastError))
+    {
+      MobileTcpConnector.LastError = ex.GetType().Name + ": " + ex.Message;
+    }
+    UnityEngine.Debug.LogWarning("[Socks5Session] connectWorker failed: " + MobileTcpConnector.LastError);
     if (sessionGen != myGen)
     {
       return;
@@ -283,6 +288,36 @@ public static bool isInterceptedCommand(int a) {
     return a == -0x6e;
   }
   return true;
+}
+
+private static bool TryLoadBundledEffectData(SpriteData target, short partId)
+{
+    if (target == null) return false;
+    try
+    {
+        string dataPath = string.Concat("res/x", mGraphics.zoomLevel.ToString(), "/effectdata/", partId.ToString(), "/data");
+        TextAsset dataAsset = Resources.Load<TextAsset>(dataPath);
+        if (dataAsset == null || dataAsset.bytes == null || dataAsset.bytes.Length == 0)
+        {
+            return false;
+        }
+        Image bundledImg = GameCanvas.LoadImageRes(string.Concat("/effectdata/", partId.ToString(), "/img.png"));
+        if (bundledImg == null)
+        {
+            return false;
+        }
+        target.LoadData(ByteConverter.ToSBytes(dataAsset.bytes));
+        if (target.image != null && target.image != bundledImg)
+        {
+            Image.Release(target.image);
+        }
+        target.image = bundledImg;
+        return true;
+    }
+    catch
+    {
+        return false;
+    }
 }
 
 // RVA: 0x2794D0 Offset: 0x2780D0 VA: 0x102794D0
@@ -541,7 +576,22 @@ public void sessionLoop() {
                         }
                         catch (Exception)
                         {
-                            ((Service)(object)Service.GetInstance()).getEffData((short)part);
+                            if (!Main.isPC)
+                            {
+                                SpriteData targetSprite = item.ci_nac;
+                                short mappedPart = (short)part;
+                                MainThreadDispatcher.instance.Enqueue(delegate
+                                {
+                                    if (!TryLoadBundledEffectData(targetSprite, mappedPart))
+                                    {
+                                        ((Service)(object)Service.GetInstance()).getEffData(mappedPart);
+                                    }
+                                });
+                            }
+                            else
+                            {
+                                ((Service)(object)Service.GetInstance()).getEffData((short)part);
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -561,7 +611,8 @@ public void sessionLoop() {
             try
             {
                 int req;
-                if (loopTick % 0x14 == 0 && intQueue_nbh.TryDequeue(out req))
+                long iconStride = Main.isPC ? 0x14 : 3;
+                if (loopTick % iconStride == 0 && intQueue_nbh.TryDequeue(out req))
                 {
                     ((Service)(object)Service.GetInstance()).requestIcon(req);
                 }
@@ -767,17 +818,7 @@ public void clearSendQueue() {
 // RVA: 0x279E40 Offset: 0x278A40 VA: 0x10279E40
 public void ConnectTo(string a, int b) {
     int myGen = sessionGen;
-    TcpClient localTcp = new TcpClient();
-    localTcp.NoDelay = true;
-    lock (writeLock)
-    {
-        if (sessionGen != myGen || !isRunning)
-        {
-            try { localTcp.Close(); } catch { }
-            return;
-        }
-        tcpClient = localTcp;
-    }
+    TcpClient localTcp = null;
     // Proxy connection (supports any configured http / socks5 proxy directly).
     NetworkStream stream = null;
     AutoController ac = AutoController.instance;
@@ -790,117 +831,55 @@ public void ConnectTo(string a, int b) {
     {
         proxy = ac.jw_joj;
     }
-    bool isHttpProxy = proxy != null && string.Equals(proxy.name, "http", StringComparison.OrdinalIgnoreCase);
-    bool isSocks5Proxy = proxy != null && string.Equals(proxy.name, "socks5", StringComparison.OrdinalIgnoreCase);
+    if (proxy != null && proxy.isConfigured && !proxy.isValid)
+    {
+        UnityEngine.Debug.Log("Cấu hình Proxy không hợp lệ — chặn rơi về IP thật (fail-closed)!");
+        goto connectFailed;
+    }
+    bool isHttpProxy = proxy != null && proxy.isValid && string.Equals(proxy.name, "http", StringComparison.OrdinalIgnoreCase);
+    bool isSocks5Proxy = proxy != null && proxy.isValid && string.Equals(proxy.name, "socks5", StringComparison.OrdinalIgnoreCase);
     if (!isHttpProxy && !isSocks5Proxy)
     {
-        localTcp.Connect(a, b);
+        localTcp = MobileTcpConnector.Connect(a, b);
+        lock (writeLock)
+        {
+            if (sessionGen != myGen || !isRunning)
+            {
+                try { localTcp.Close(); } catch { }
+                return;
+            }
+            tcpClient = localTcp;
+        }
         stream = localTcp.GetStream();
         goto connectDone;
     }
-    if (isHttpProxy)
+    localTcp = new TcpClient();
+    localTcp.NoDelay = true;
+    lock (writeLock)
     {
-        localTcp.Connect(proxy.value, proxy.number);
-        stream = localTcp.GetStream();
-        string request = string.Format("CONNECT {0}:{1} HTTP/1.1\r\n", a, b);
-        request = string.Concat(request, string.Format("Host: {0}:{1}\r\n", a, b));
-        if (!string.IsNullOrEmpty(proxy.text) && !string.IsNullOrEmpty(proxy.extra))
+        if (sessionGen != myGen || !isRunning)
         {
-            string auth = string.Concat(proxy.text, ":", proxy.extra);
-            request = string.Concat(request, "Proxy-Authorization: Basic ", Convert.ToBase64String(Encoding.UTF8.GetBytes(auth)), "\r\n");
+            try { localTcp.Close(); } catch { }
+            return;
         }
-        request = string.Concat(request, "\r\n");
-        byte[] httpRequestBytes = Encoding.UTF8.GetBytes(request);
-        stream.Write(httpRequestBytes, 0, httpRequestBytes.Length);
-        stream.Flush();
-        byte[] buffer = new byte[0x400];
-        int count = stream.Read(buffer, 0, buffer.Length);
-        string response = count > 0 ? Encoding.UTF8.GetString(buffer, 0, count) : string.Empty;
-        if (count > 0 && response.Contains("HTTP/1") && response.Contains("200"))
+        tcpClient = localTcp;
+    }
+    string proxyErr;
+    if (!ProxyTunnelHelper.ConnectViaProxy(localTcp, proxy, a, b, out proxyErr))
+    {
+        string rotNotice;
+        if (ProxyTunnelHelper.OnProxyConnectOutcome(ac, false, out rotNotice))
         {
-            UnityEngine.Debug.Log("Đã Kết Nối Proxy!");
-            if (ac != null) ac.isUsingProxy = true;
-            goto connectDone;
+            UnityEngine.Debug.Log(rotNotice);
         }
-        UnityEngine.Debug.Log(string.Concat("Kết Nối Proxy HTTP Thất Bại:\n", response));
+        UnityEngine.Debug.Log("Kết Nối Proxy Thất Bại: " + proxyErr);
         goto connectFailed;
     }
-    try
-    {
-        localTcp.Connect(proxy.value, proxy.number);
-        NetworkStream socksStream = localTcp.GetStream();
-        byte[] greeting = new byte[] { 5, 2, 0, 2 };
-        socksStream.Write(greeting, 0, greeting.Length);
-        socksStream.Flush();
-        byte[] greetingResponse = new byte[2];
-        int gRead = socksStream.Read(greetingResponse, 0, 2);
-        if (gRead < 2 || greetingResponse[0] != 5)
-        {
-            UnityEngine.Debug.Log("Phản Hồi Socks5 Không Hợp Lệ");
-            goto connectFailed;
-        }
-        if (greetingResponse[1] == 2 && !string.IsNullOrEmpty(proxy.text) && !string.IsNullOrEmpty(proxy.extra))
-        {
-            byte[] userBytes = Encoding.UTF8.GetBytes(proxy.text);
-            byte[] passBytes = Encoding.UTF8.GetBytes(proxy.extra);
-            byte[] authPacket = new byte[passBytes.Length + userBytes.Length + 3];
-            authPacket[0] = 1;
-            authPacket[1] = (byte)userBytes.Length;
-            Array.Copy(userBytes, 0, authPacket, 2, userBytes.Length);
-            authPacket[userBytes.Length + 2] = (byte)passBytes.Length;
-            Array.Copy(passBytes, 0, authPacket, userBytes.Length + 3, passBytes.Length);
-            socksStream.Write(authPacket, 0, authPacket.Length);
-            socksStream.Flush();
-            byte[] authResponse = new byte[2];
-            int aRead = socksStream.Read(authResponse, 0, 2);
-            if (aRead < 2 || authResponse[1] != 0)
-            {
-                UnityEngine.Debug.Log("Xác Thực SOCKS5 Thất Bại!");
-                goto connectFailed;
-            }
-        }
-        else if (greetingResponse[1] != 0)
-        {
-            UnityEngine.Debug.Log("Proxy SOCKS5 Yêu Cầu Phương Thức Xác Thực Không Hỗ Trợ");
-            goto connectFailed;
-        }
-        List<byte> requestPacket = new List<byte>();
-        requestPacket.Add(5);
-        requestPacket.Add(1);
-        requestPacket.Add(0);
-        IPAddress address;
-        byte[] addressBytes;
-        if (!IPAddress.TryParse(a, out address))
-        {
-            addressBytes = Encoding.UTF8.GetBytes(a);
-            requestPacket.Add(3);
-            requestPacket.Add((byte)(addressBytes.Length & 0xff));
-        }
-        else
-        {
-            requestPacket.Add(1);
-            addressBytes = address.GetAddressBytes();
-        }
-        requestPacket.AddRange(addressBytes);
-        requestPacket.Add((byte)(b >> 8));
-        requestPacket.Add((byte)(b & 0xff));
-        byte[] requestBytes = requestPacket.ToArray();
-        socksStream.Write(requestBytes, 0, requestBytes.Length);
-        socksStream.Flush();
-        byte[] connectResponse = new byte[10];
-        int cRead = socksStream.Read(connectResponse, 0, 10);
-        if (cRead < 4 || connectResponse[1] != 0)
-        {
-            UnityEngine.Debug.Log(string.Concat("Kết Nối Socks5 Thất Bại: ", cRead < 4 ? "EOF" : connectResponse[1].ToString()));
-            goto connectFailed;
-        }
-    }
-    catch (Exception ex)
-    {
-        UnityEngine.Debug.Log("Lỗi Kết Nối Socks5: " + ex?.ToString());
-        goto connectFailed;
-    }
+    string okNotice;
+    ProxyTunnelHelper.OnProxyConnectOutcome(ac, true, out okNotice);
+    UnityEngine.Debug.Log("Đã Kết Nối Proxy!");
     if (ac != null) ac.isUsingProxy = true;
+    ProxyTunnelHelper.TriggerExitIpProbe(proxy, true);
     stream = localTcp.GetStream();
     goto connectDone;
 connectDone:

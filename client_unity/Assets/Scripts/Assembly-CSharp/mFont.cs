@@ -99,6 +99,9 @@ public int GetTextWidth(string a) {
 public mFont(sbyte a) {
     color1 = new Color(1f, 1f, 1f, 1f);
     guiStyle = new GUIStyle();
+    guiStyle.fontSize = 0;
+    guiStyle.fontStyle = FontStyle.Normal;
+    guiStyle.richText = true;
     string fontName = "chelthm";
     if (((a < 1) || (9 < a)) && (a != 0x13))
     {
@@ -463,6 +466,9 @@ public void DrawTextBottom(mGraphics a, string b, int c, int d, int e) {
 public mFont(string a) {
     color1 = new Color(1f, 1f, 1f, 1f);
     guiStyle = new GUIStyle();
+    guiStyle.fontSize = 0;
+    guiStyle.fontStyle = FontStyle.Normal;
+    guiStyle.richText = true;
     myFont = (Font)Resources.Load("FontSys/x" + mGraphics.zoomLevel.ToString() + "/" + a);
     SetAlign(id);
     wO = GetTextWidthTrimmed("o");

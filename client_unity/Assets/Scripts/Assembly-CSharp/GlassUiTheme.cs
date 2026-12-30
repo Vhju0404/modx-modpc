@@ -32,6 +32,7 @@ public static class GlassUiTheme
     private const string KeyGlassUi = "modx_ui_glass_ui";
     private const string KeyBagHorizontal = "modx_ui_bag_horizontal";
     private const string KeyThemeId = "modx_ui_theme_id";
+    private const string KeyMobileHotkeys = "modx_ui_mobile_hotkeys";
 
     public const int ThemeCount = 4;
 
@@ -128,6 +129,7 @@ public static class GlassUiTheme
     private static bool s_glassPanel = true;
     private static bool s_glassUi = false;
     private static bool s_bagHorizontal = true;
+    private static bool s_showMobileHotkeys = false;
     private static int s_themeId = 0;
 
     public static bool IsDrawingGlassPanel;
@@ -185,6 +187,26 @@ public static class GlassUiTheme
         set { EnsureLoaded(); if (s_bagHorizontal != value) { s_bagHorizontal = value; StorageUtil.SaveValue(KeyBagHorizontal, value ? 1 : 0); } }
     }
 
+    public static bool ShowMobileHotkeys
+    {
+        get { EnsureLoaded(); return s_showMobileHotkeys; }
+        set { EnsureLoaded(); if (s_showMobileHotkeys != value) { s_showMobileHotkeys = value; StorageUtil.SaveValue(KeyMobileHotkeys, value ? 1 : 0); } }
+    }
+
+    public static void WarmUpResources()
+    {
+        EnsureLoaded();
+        GetBlurMaterial();
+        Font f = GetUiFont();
+        if (f != null)
+        {
+            const string glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789·-:/()[]%ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊịỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ";
+            try { f.RequestCharactersInTexture(glyphs, 14, FontStyle.Bold); } catch { }
+            try { f.RequestCharactersInTexture(glyphs, 18, FontStyle.Bold); } catch { }
+        }
+        GlassIconAtlas.StartBackgroundPrewarm();
+    }
+
     public static void EnsureLoaded()
     {
         if (s_initialized) return;
@@ -193,11 +215,13 @@ public static class GlassUiTheme
         int vPanel = StorageUtil.ReadInt(KeyGlassPanel);
         int vGlass = StorageUtil.ReadInt(KeyGlassUi);
         int vBag = StorageUtil.ReadInt(KeyBagHorizontal);
+        int vHotkeys = StorageUtil.ReadInt(KeyMobileHotkeys);
         int vTheme = StorageUtil.ReadInt(KeyThemeId);
         s_compactMenu = vCompact < 0 ? true : (vCompact != 0);
         s_glassPanel = vPanel < 0 ? true : (vPanel != 0);
         s_glassUi = vGlass < 0 ? false : (vGlass != 0);
         s_bagHorizontal = vBag < 0 ? true : (vBag != 0);
+        s_showMobileHotkeys = vHotkeys > 0;
         s_themeId = (vTheme >= 0 && vTheme < s_palettes.Length) ? vTheme : 0;
     }
 
@@ -224,9 +248,20 @@ public static class GlassUiTheme
         if (!s_fontChecked)
         {
             s_fontChecked = true;
-            try { s_uiFont = Font.CreateDynamicFontFromOSFont(new string[] { "Segoe UI Semibold", "Segoe UI", "Arial", "Tahoma" }, 16); }
+            try
+            {
+                string[] fontNames = Main.isPC
+                    ? new string[] { "Segoe UI Semibold", "Segoe UI", "Arial", "Tahoma" }
+                    : new string[] { "Roboto-Medium", "Roboto", "Noto Sans", "Droid Sans", "sans-serif", "Helvetica Neue", "Arial" };
+                s_uiFont = Font.CreateDynamicFontFromOSFont(fontNames, 16);
+            }
             catch { s_uiFont = null; }
             if (s_uiFont == null && mFont.tahoma_7b_white != null) s_uiFont = mFont.tahoma_7b_white.myFont;
+            if (s_uiFont == null)
+            {
+                try { s_uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+                catch { s_uiFont = null; }
+            }
         }
         return s_uiFont;
     }
@@ -238,7 +273,7 @@ public static class GlassUiTheme
             s_titleStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
         }
         s_titleStyle.font = GetUiFont();
-        s_titleStyle.fontSize = Mathf.Clamp(fontSize, 10, 26);
+        s_titleStyle.fontSize = Mathf.Clamp(fontSize, 10, Main.isPC ? 26 : 48);
         s_titleStyle.normal.textColor = Color.white;
         return s_titleStyle;
     }
@@ -250,7 +285,7 @@ public static class GlassUiTheme
             s_labelStyle = new GUIStyle { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = true, clipping = TextClipping.Clip };
         }
         s_labelStyle.font = GetUiFont();
-        s_labelStyle.fontSize = Mathf.Clamp(fontSize, 8, 20);
+        s_labelStyle.fontSize = Mathf.Clamp(fontSize, 8, Main.isPC ? 20 : 34);
         s_labelStyle.normal.textColor = Current.TextPrimary;
         return s_labelStyle;
     }

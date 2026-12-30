@@ -44,12 +44,16 @@ public StatAllocationEntry(int a, int b) {
     var1 = text;
     var2 = "sd";
   }
+  else if (a == 3) {
+    var1 = text;
+    var2 = "def";
+  }
   else {
-    if (a != 3) {
+    if (a != 4) {
       return;
     }
     var1 = text;
-    var2 = "def";
+    var2 = "cm";
   }
   var1 = string.Concat(var1, var2);
   text = var1;

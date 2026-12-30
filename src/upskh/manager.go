@@ -153,6 +153,9 @@ func (m *Manager) Stop(sessionID int) bool {
 
 	if ok {
 		if sender != nil {
+			if entry.info.Config.UseClientEngine {
+				_ = sender.SendTo(sessionID, CmdSkhStop)
+			}
 			_ = sender.SendTo(sessionID, CmdTanSatOff)
 		}
 		m.logger.Info("upskh", "Đã dừng Auto Up SKH cho Session #%d", sessionID)
@@ -164,23 +167,26 @@ func (m *Manager) Stop(sessionID int) bool {
 // StopAll dừng toàn bộ worker Auto Up SKH đang hoạt động và gửi tansat_off.
 func (m *Manager) StopAll() {
 	m.mu.Lock()
-	stoppedIDs := make([]int, 0, len(m.workers))
+	stopped := make([]ActiveWorker, 0, len(m.workers))
 	for id, entry := range m.workers {
 		entry.cancel()
 		delete(m.workers, id)
-		stoppedIDs = append(stoppedIDs, id)
+		stopped = append(stopped, entry.info)
 	}
 	sender := m.sender
 	m.mu.Unlock()
 
-	sort.Ints(stoppedIDs)
+	sort.Slice(stopped, func(i, j int) bool { return stopped[i].SessionID < stopped[j].SessionID })
 	if sender != nil {
-		for _, id := range stoppedIDs {
-			_ = sender.SendTo(id, CmdTanSatOff)
+		for _, w := range stopped {
+			if w.Config.UseClientEngine {
+				_ = sender.SendTo(w.SessionID, CmdSkhStop)
+			}
+			_ = sender.SendTo(w.SessionID, CmdTanSatOff)
 		}
 	}
 	m.logger.Info("upskh", "Đã dừng toàn bộ luồng Auto Up SKH")
-	if len(stoppedIDs) > 0 {
+	if len(stopped) > 0 {
 		m.notifyChange()
 	}
 }

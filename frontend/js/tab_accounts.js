@@ -4,6 +4,8 @@ window.AccountsTab = (() => {
   const { api, escapeHtml, toast, formatErr } = window.MT;
   let allAccounts = [];
   let selectedIds = new Set();
+  let proxyCheckMap = new Map();
+  let liveSessionByAcc = new Map();
   let saveTimer = null;
   let pendingReloadList = false;
 
@@ -197,6 +199,78 @@ window.AccountsTab = (() => {
     );
   }
 
+  function parseCompactProxyView(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    if (/^\*+$/.test(s)) return { masked: true };
+    const m = s.match(/^(socks5h?|https?):([^:]+):(\d+)(?::([^:]*):(.*))?$/i);
+    if (!m) {
+      return { scheme: "PROXY", hostPort: s.length > 32 ? s.slice(0, 29) + "..." : s, sessTag: "", sticky: false };
+    }
+    const scheme = m[1].toLowerCase().startsWith("socks") ? "SOCKS5" : "HTTP";
+    const hostPort = `${m[2]}:${m[3]}`;
+    const cred = `${m[4] || ""} ${m[5] || ""}`;
+    let sessTag = "";
+    let sticky = false;
+    if (/\{session\}/i.test(cred)) {
+      sessTag = "s:auto";
+      sticky = true;
+    } else {
+      const sm = cred.match(/(?:-session-|_session_|session=)([a-z0-9]+)/i);
+      if (sm) {
+        sessTag = "s:" + sm[1].slice(0, 5);
+        sticky = true;
+      }
+    }
+    return { scheme, hostPort, sessTag, sticky };
+  }
+
+  function renderProxyCellHtml(acc) {
+    const info = parseCompactProxyView(acc.proxy);
+    if (!info) return '<span class="muted">—</span>';
+    if (info.masked) return '<span class="proxy-pill"><span class="proxy-host">••••••••</span></span>';
+
+    const schemeCls = info.scheme === "HTTP" ? "proxy-scheme http" : "proxy-scheme";
+    const sessHtml = info.sessTag ? `<span class="proxy-sess">[${escapeHtml(info.sessTag)}]</span>` : "";
+    const tip = `${info.scheme}://${info.hostPort}${info.sessTag ? " (" + info.sessTag + ")" : ""}`;
+
+    let badgeHtml = "";
+    const liveSess = liveSessionByAcc.get(acc.id);
+    const chk = proxyCheckMap.get(acc.id);
+    if (chk && chk.checking) {
+      badgeHtml = `<span class="proxy-badge wait">⏳ Check...</span>`;
+    } else if (chk) {
+      badgeHtml = chk.alive
+        ? `<span class="proxy-badge live" title="Proxy LIVE · Exit IP ${escapeHtml(chk.exitIp)}">● ${escapeHtml(chk.exitIp)} · ${chk.latencyMs}ms</span>`
+        : `<span class="proxy-badge die" title="${escapeHtml(chk.error || "Proxy DIE")}">✕ DIE</span>`;
+    } else if (liveSess && liveSess.exitIp) {
+      badgeHtml = `<span class="proxy-badge live" title="Exit IP tab đang chạy (#${liveSess.id})">● ${escapeHtml(liveSess.exitIp)}</span>`;
+    }
+
+    return `<div class="proxy-cell" title="${escapeHtml(tip)}">
+      <span class="proxy-pill"><span class="${schemeCls}">${escapeHtml(info.scheme)}</span><span class="proxy-host">${escapeHtml(info.hostPort)}</span>${sessHtml}</span>
+      ${badgeHtml}
+    </div>`;
+  }
+
+  function updateLiveSessions(sessions) {
+    const next = new Map();
+    if (Array.isArray(sessions)) {
+      for (const s of sessions) {
+        if (s && s.accountId > 0) next.set(s.accountId, s);
+      }
+    }
+    let changed = next.size !== liveSessionByAcc.size;
+    if (!changed) {
+      for (const [k, v] of next.entries()) {
+        const prev = liveSessionByAcc.get(k);
+        if (!prev || prev.exitIp !== v.exitIp) { changed = true; break; }
+      }
+    }
+    liveSessionByAcc = next;
+    if (changed && allAccounts.length > 0) renderTable();
+  }
+
   function renderTable() {
     const filtered = getFilteredAccounts();
 
@@ -213,7 +287,7 @@ window.AccountsTab = (() => {
         <td class="col-id">${acc.id}</td>
         <td>${escapeHtml(acc.username)}</td>
         <td class="col-sv">SV ${acc.server}</td>
-        <td>${escapeHtml(acc.proxy)}</td>
+        <td>${renderProxyCellHtml(acc)}</td>
         <td>${escapeHtml(acc.note)}</td>
       `;
       tr.addEventListener("click", (e) => onRowClick(acc.id, e));
@@ -244,6 +318,8 @@ window.AccountsTab = (() => {
     const modals = window.AccountModals;
     document.getElementById("btn-add-one").onclick = () => modals.openAddOne(refreshAccounts);
     document.getElementById("btn-import-bulk").onclick = () => modals.openImportBulk(refreshAccounts);
+    document.getElementById("btn-check-proxy").onclick = () => runCheckAccountProxies([...selectedIds]);
+    document.getElementById("btn-rotate-proxy").onclick = () => runRotateAccountProxies([...selectedIds]);
     document.getElementById("acc-search").addEventListener("input", renderTable);
 
     document.getElementById("chk-select-all").addEventListener("change", (e) => {
@@ -449,6 +525,50 @@ window.AccountsTab = (() => {
     });
   }
 
+  async function runCheckAccountProxies(ids) {
+    const targetIds = Array.isArray(ids) ? ids.filter((x) => x > 0) : [];
+    const btn = document.getElementById("btn-check-proxy");
+    const markIds = targetIds.length > 0 ? targetIds : allAccounts.filter((a) => a.proxy).map((a) => a.id);
+    if (markIds.length === 0) return toast("Không có tài khoản nào đang gán Proxy để kiểm tra", "err");
+    for (const id of markIds) proxyCheckMap.set(id, { checking: true });
+    renderTable();
+    if (btn) btn.disabled = true;
+    try {
+      const results = (await api().CheckAccountProxies(targetIds)) || [];
+      let live = 0, die = 0;
+      for (const r of results) {
+        proxyCheckMap.set(r.accountId, r);
+        if (r.alive) live++; else die++;
+      }
+      renderTable();
+      toast(`Check Proxy xong: ${live} LIVE · ${die} DIE`, die > 0 && live === 0 ? "err" : "ok");
+    } catch (err) {
+      for (const id of markIds) proxyCheckMap.delete(id);
+      renderTable();
+      toast(formatErr(err), "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function runRotateAccountProxies(ids) {
+    const targetIds = Array.isArray(ids) ? ids.filter((x) => x > 0).sort((a, b) => a - b) : [];
+    if (targetIds.length === 0) return toast("Hãy chọn ít nhất 1 tài khoản để đổi IP Proxy", "err");
+    const btn = document.getElementById("btn-rotate-proxy");
+    if (btn) btn.disabled = true;
+    try {
+      const rep = await api().RotateAccountProxies(targetIds);
+      for (const id of targetIds) proxyCheckMap.delete(id);
+      await refreshAccounts();
+      const firstNote = rep.items && rep.items.length === 1 ? ` · ${rep.items[0].note}` : "";
+      toast(`Đổi IP Proxy: ${rep.rotated}/${rep.total} xoay session, đẩy live ${rep.livePushed} tab${firstNote}`, rep.rotated > 0 || rep.livePushed > 0 ? "ok" : "info");
+    } catch (err) {
+      toast(formatErr(err), "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function handleContextAction(action) {
     const ids = [...selectedIds].sort((a, b) => a - b);
     if (ids.length === 0) return;
@@ -458,6 +578,8 @@ window.AccountsTab = (() => {
     if (action === "password") return modals.openChangePassword(ids);
     if (action === "note") return modals.openChangeNote(ids, refreshAccounts);
     if (action === "proxy") return modals.openChangeProxy(ids, refreshAccounts);
+    if (action === "check-proxy") return runCheckAccountProxies(ids);
+    if (action === "rotate-proxy") return runRotateAccountProxies(ids);
     if (action === "delete") {
       return modals.openConfirmDelete(ids, async () => {
         selectedIds.clear();
@@ -467,11 +589,12 @@ window.AccountsTab = (() => {
     if (action === "clear-proxy") {
       try {
         await api().ClearProxy(ids);
+        for (const id of ids) proxyCheckMap.delete(id);
         await refreshAccounts();
         toast(`Đã xóa Proxy của ${ids.length} tài khoản`, "ok");
       } catch (err) { toast(formatErr(err), "err"); }
     }
   }
 
-  return { init, refreshAccounts, loadSettings };
+  return { init, refreshAccounts, loadSettings, updateLiveSessions };
 })();

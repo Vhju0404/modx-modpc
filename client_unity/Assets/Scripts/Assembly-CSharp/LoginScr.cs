@@ -787,7 +787,8 @@ public void actRegisterLeft() {
     }
     else
     {
-        isLogin2 = false;
+        isLogin2 = GuestAccountHelper.IsGuestCredentials(acc, pass);
+        if (isLogin2 && pass == null) pass = string.Empty;
     }
     if (acc == null || string.Equals(acc, string.Empty))
     {
@@ -803,15 +804,12 @@ public void actRegisterLeft() {
     }
     if (pass != null && ServerConfig.text_hmo != null && !string.Equals(acc, string.Empty))
     {
-        if (!string.Equals(pass, string.Empty))
+        if (!string.Equals(pass, string.Empty) || isLogin2)
         {
             Socks5Session socks = (Socks5Session)(object)Socks5Session.GetInstance();
-            if (!socks.IsConnected())
-            {
-                GameCanvas.ensureProxyConnected();
-            }
+            if (!socks.IsConnected()) { GameCanvas.ensureProxyConnected(); }
             Service svc = (Service)(object)Service.GetInstance();
-            svc.SendAccountData(acc, pass, ServerConfig.text_hmo, (sbyte)(isLogin2 ? 1 : 0));
+            svc.SendAccountData(acc, isLogin2 && string.Equals(pass, string.Empty) ? string.Empty : pass, ServerConfig.text_hmo, (sbyte)(isLogin2 ? 1 : 0));
             string[] parts = new string[9];
             parts[0] = Controller.isGet_CLIENT_INFO.ToString();
             parts[1] = " = Controller.isEXTRA_LINK ";

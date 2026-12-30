@@ -1,65 +1,109 @@
 // TrainStatsItem — MOD X - H TEAM (ModX_Game).
+// Hiển thị đầy đủ thông số Log Up Vàng & Up SKH (vàng/h, thỏi vàng, SM/h, TNSM, tỉ lệ vàng rơi, May Mắn, đồ nhặt).
 using System;
-using System.Collections;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Net.Sockets;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Threading;
-using UnityEngine;
 
-
-public class TrainStatsItem : UIWidget // TypeDefIndex
+public class TrainStatsItem : UIWidget
 {
-// Methods
+    private static long s_trackedStartMs;
+    private static long s_startPower;
+    private static long s_startPotential;
+    private static int s_startGoldBars;
 
-// RVA: 0x1C1AA0 Offset: 0x1C06A0 VA: 0x101C1AA0
-public TrainStatsItem() {
-  ;
-  height = 0x50;
-  return;
-}
-
-// RVA: 0x14FDD0 Offset: 0x14E9D0 VA: 0x1014FDD0 Slot: 7
-public override void OnAction() { }
-
-// RVA: 0x1C1AC0 Offset: 0x1C06C0 VA: 0x101C1AC0 Slot: 8
-public override void Draw(mGraphics a) {
-    AutoTrainModule module = (AutoTrainModule)(object)AutoTrainModule.instance;
-    if (module.trainStartTime == 0)
+    public TrainStatsItem()
     {
-        mFont.tahoma_7b_dark.drawString(a, "Bạn cần phải bật AutoTrain để bắt đầu ghi log", x + 7, y + 3, 0);
-        return;
+        height = 128;
     }
-    long elapsed = TimeUtils.GetCurrentTimeMillis() - module.trainStartTime;
-    mFont.tahoma_7b_dark.drawString(a, string.Concat("Thời gian up: ", TimeUtils.FormatDurationCompact(elapsed)), x + 7, y + 3, 0);
-    Char ch = Char.GetChar();
-    long gold = ch.xu - module.startGold;
-    mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng đã up được: ", NinjaUtil.getDate2(gold)), x + 7, y + 0xf, 0);
-    string avgText;
-    if (elapsed < 1000)
+
+    public override void OnAction() { }
+
+    public override void Update() { }
+
+    private static int CountBagItem(Char ch, int templateId)
     {
-        avgText = "Trung bình: 0 v/h";
+        if (ch == null || ch.arrItemBag == null) return 0;
+        int total = 0;
+        for (int i = 0; i < ch.arrItemBag.Length; i++)
+        {
+            Item it = ch.arrItemBag[i];
+            if (it != null && it.template != null && it.template.id == templateId)
+            {
+                total += it.quantity > 0 ? it.quantity : 1;
+            }
+        }
+        return total;
     }
-    else
+
+    private static void CountBagSkhAndStar(Char ch, out int skhCount, out int starCount)
     {
-        avgText = string.Concat("Trung bình: ", (gold / (elapsed / 1000) * 3600).ToString("N0"), " v/h");
+        skhCount = 0;
+        starCount = 0;
+        if (ch == null || ch.arrItemBag == null) return;
+        for (int i = 0; i < ch.arrItemBag.Length; i++)
+        {
+            Item it = ch.arrItemBag[i];
+            if (it == null || it.template == null || it.template.type < 0 || it.template.type > 4) continue;
+            if (AutoSkhLootFilter.IsSkh(it)) skhCount++;
+            else if (AutoSkhLootFilter.GetStars(it) >= 2) starCount++;
+        }
     }
-    mFont.tahoma_7b_dark.drawString(a, avgText, x + 7, y + 0x1b, 0);
-    mFont.tahoma_7b_red.drawString(a, "Để up max speed + cụt tay", x + 7, y + 0x27, 0);
-    mFont.tahoma_7b_red.drawString(a, "==> Hãy nâng cấp lên bản Auto Up Vàng", x + 7, y + 0x33, 0);
-}
 
-// RVA: 0x14FDD0 Offset: 0x14E9D0 VA: 0x1014FDD0 Slot: 6
-public override void Update() {
-  return;
-}
-}
+    public override void Draw(mGraphics a)
+    {
+        AutoTrainModule module = (AutoTrainModule)(object)AutoTrainModule.instance;
+        Char ch = Char.GetChar();
+        if (module == null || ch == null || module.trainStartTime == 0)
+        {
+            mFont.tahoma_7b_dark.drawString(a, "Bật AutoTrain (Tàn Sát) để bắt đầu đo thống kê Up Vàng / SM.", x + 7, y + 4, 0);
+            return;
+        }
+        if (s_trackedStartMs != module.trainStartTime)
+        {
+            s_trackedStartMs = module.trainStartTime;
+            s_startPower = ch.cPower;
+            s_startPotential = ch.expPercent;
+            s_startGoldBars = CountBagItem(ch, AutoSkhLootFilter.ItemGoldBar);
+        }
+        long elapsed = TimeUtils.GetCurrentTimeMillis() - module.trainStartTime;
+        if (elapsed < 0) elapsed = 0;
+        int curBars = CountBagItem(ch, AutoSkhLootFilter.ItemGoldBar);
+        int gainedBars = curBars - s_startGoldBars;
+        long rawGold = ch.xu - module.startGold;
+        long effGold = rawGold + (gainedBars > 0 ? (long)gainedBars * 500000000L : 0L);
+        long gainedPower = ch.cPower > s_startPower ? ch.cPower - s_startPower : 0L;
+        long gainedPot = ch.expPercent > s_startPotential ? ch.expPercent - s_startPotential : 0L;
+        long goldPerHour = elapsed >= 1000L ? (long)(effGold * 3600000.0 / (double)elapsed) : 0L;
+        long powerPerHour = elapsed >= 1000L ? (long)(gainedPower * 3600000.0 / (double)elapsed) : 0L;
 
+        int picked = 0;
+        if (ServerScr.instance != null && ServerScr.instance.entries != null)
+        {
+            for (int i = 0; i < ServerScr.instance.entries.Count; i++)
+            {
+                if (ServerScr.instance.entries[i].timeMillis >= module.trainStartTime) picked++;
+            }
+        }
+        int skhInBag;
+        int starInBag;
+        CountBagSkhAndStar(ch, out skhInBag, out starInBag);
+        int luckPct = AutoSkhLootFilter.ComputeLuckPercent(ch);
 
+        int dy = y + 3;
+        const int step = 12;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Thời gian up: ", TimeUtils.FormatDurationCompact(elapsed)), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng hiện có: ", NinjaUtil.getDate2(ch.xu), " (", curBars.ToString(), " thỏi)"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng đã up: +", NinjaUtil.getDate2(effGold), "  |  TB: ", NinjaUtil.getDate2(goldPerHour), " v/h"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("SM đã up: +", NinjaUtil.getDate2(gainedPower), "  |  TB: ", NinjaUtil.getDate2(powerPerHour), " sm/h"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("TN đã up: +", NinjaUtil.getDate2(gainedPot), "  |  TNSM: ", ch.tnsmValue.ToString(), "%"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng rơi: ", ch.goldDropRate.ToString(), "%  |  May mắn: ", luckPct.ToString(), "%"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Đã nhặt: ", picked.ToString(), " lượt  |  Túi: ", skhInBag.ToString(), " SKH · ", starInBag.ToString(), " Sao"), x + 7, dy, 0);
+        dy += step;
+        string mapInfo = string.Concat("Vị trí: ", AutoController.SafeMapName(TileMap.mapID), " [M", TileMap.mapID.ToString(), " K", TileMap.zoneID.ToString(), "]");
+        mFont.tahoma_7b_dark.drawString(a, mapInfo, x + 7, dy, 0);
+    }
+}

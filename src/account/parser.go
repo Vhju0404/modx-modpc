@@ -56,8 +56,79 @@ func ParseBulkAccounts(rawText string, format ImportFormat) ([]ParsedAccount, er
 	return result, nil
 }
 
+// IsGuestUsername kiểm tra tài khoản chơi thử / User ảo của TeaMobi (dạng User123456..., không có '@').
+// Các tài khoản này đăng nhập bằng cờ type=1 không cần mật khẩu.
+func IsGuestUsername(username string) bool {
+	u := strings.TrimSpace(username)
+	if len(u) < 5 || strings.Contains(u, "@") {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(u), "user")
+}
+
+// ParseServerToken phân giải mã máy chủ dạng số ("1".."22") hoặc nhãn thân thiện
+// khớp 1-1 bảng NRlink3 ("sv1".."sv12", "super1"=16, "super2"=17, "sv13"=18, "vip2"=19, "sv14"=20, "sv15"=21, "super3"=22).
+func ParseServerToken(raw string) (int, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, fmt.Errorf("máy chủ không được để trống")
+	}
+	if n, err := strconv.Atoi(s); err == nil {
+		if n <= 0 {
+			return 0, fmt.Errorf("máy chủ phải là số nguyên dương (nhận %q)", raw)
+		}
+		return n, nil
+	}
+	low := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(s, " ", ""), "_", ""))
+	switch low {
+	case "super1", "sp1", "s1":
+		return 16, nil
+	case "super2", "sp2", "s2":
+		return 17, nil
+	case "vip2":
+		return 19, nil
+	case "super3", "sp3", "s3":
+		return 22, nil
+	case "sv13", "vt13", "vutru13":
+		return 18, nil
+	case "sv14", "vt14", "vutru14":
+		return 20, nil
+	case "sv15", "vt15", "vutru15":
+		return 21, nil
+	}
+	for _, prefix := range []string{"sv", "vt", "vutru", "server"} {
+		if strings.HasPrefix(low, prefix) {
+			rest := strings.TrimPrefix(low, prefix)
+			if n, err := strconv.Atoi(rest); err == nil && n >= 1 && n <= 12 {
+				return n, nil
+			}
+		}
+	}
+	return 0, fmt.Errorf("máy chủ không hợp lệ (nhận %q)", raw)
+}
+
 func parseOneLine(line string, format ImportFormat) (ParsedAccount, error) {
 	parts := strings.Split(line, "|")
+	// Cho phép nhập tắt tài khoản User ảo không mật khẩu ở mọi kiểu phổ biến:
+	// "User123|22", "User123|sv4", "User123|super3", "User123||sv4", "User123||22",
+	// "1|User123|22", "1|User123||sv4".
+	if (format == FormatTkSvMk || format == "") && IsGuestUsername(parts[0]) {
+		if len(parts) == 2 {
+			parts = []string{parts[0], parts[1], ""}
+		} else if len(parts) == 3 && strings.TrimSpace(parts[1]) == "" && strings.TrimSpace(parts[2]) != "" {
+			if _, err := ParseServerToken(parts[2]); err == nil {
+				parts = []string{parts[0], parts[2], ""}
+			}
+		}
+	} else if format == FormatSttTkSvMk && len(parts) >= 2 && IsGuestUsername(parts[1]) {
+		if len(parts) == 3 {
+			parts = []string{parts[0], parts[1], parts[2], ""}
+		} else if len(parts) == 4 && strings.TrimSpace(parts[2]) == "" && strings.TrimSpace(parts[3]) != "" {
+			if _, err := ParseServerToken(parts[3]); err == nil {
+				parts = []string{parts[0], parts[1], parts[3], ""}
+			}
+		}
+	}
 	switch format {
 	case FormatSttTkSvMk:
 		return buildParsed(parts, 4, 1, 3, 2, -1, -1)
@@ -84,9 +155,9 @@ func buildParsed(parts []string, minLen, userIdx, passIdx, svIdx, noteIdx, proxy
 	if len(parts) < minLen {
 		return ParsedAccount{}, fmt.Errorf("thiếu cột dữ liệu (cần ít nhất %d cột)", minLen)
 	}
-	sv, err := strconv.Atoi(strings.TrimSpace(parts[svIdx]))
-	if err != nil || sv <= 0 {
-		return ParsedAccount{}, fmt.Errorf("máy chủ phải là số nguyên dương (nhận %q)", parts[svIdx])
+	sv, err := ParseServerToken(parts[svIdx])
+	if err != nil {
+		return ParsedAccount{}, err
 	}
 	acc := ParsedAccount{
 		Username: strings.TrimSpace(parts[userIdx]),
@@ -99,67 +170,8 @@ func buildParsed(parts []string, minLen, userIdx, passIdx, svIdx, noteIdx, proxy
 	if proxyIdx >= 0 {
 		acc.Proxy = strings.TrimSpace(parts[proxyIdx])
 	}
-	if acc.Username == "" || acc.Password == "" {
+	if acc.Username == "" || (acc.Password == "" && !IsGuestUsername(acc.Username)) {
 		return ParsedAccount{}, errors.New("tài khoản và mật khẩu không được để trống")
 	}
 	return acc, nil
-}
-
-// ValidateProxyLine kiểm tra định dạng chuẩn: http:host:port:user:pass hoặc socks5:host:port:user:pass.
-func ValidateProxyLine(line string) error {
-	parts := strings.Split(strings.TrimSpace(line), ":")
-	if len(parts) != 5 {
-		return errors.New("Proxy không hợp lệ, cần theo định dạng: http:host:port:user:pass hoặc socks5:host:port:user:pass")
-	}
-	scheme := strings.ToLower(strings.TrimSpace(parts[0]))
-	if scheme != "http" && scheme != "socks5" {
-		return errors.New("Proxy chỉ hỗ trợ giao thức http hoặc socks5")
-	}
-	host := parts[1]
-	if strings.TrimSpace(host) == "" || strings.ContainsAny(host, " \t\r\n") {
-		return errors.New("host của Proxy không hợp lệ")
-	}
-	port, err := strconv.Atoi(strings.TrimSpace(parts[2]))
-	if err != nil || port < 1 || port > 65535 {
-		return errors.New("cổng (port) của Proxy phải là số nguyên từ 1 đến 65535")
-	}
-	return nil
-}
-
-// NormalizeProxyLine chuẩn hóa phần giao thức (scheme) của chuỗi Proxy về chữ thường (http:/socks5:),
-// giữ nguyên hoa/thường của host, user và mật khẩu.
-func NormalizeProxyLine(line string) string {
-	trimmed := strings.TrimSpace(line)
-	if trimmed == "" {
-		return ""
-	}
-	idx := strings.IndexByte(trimmed, ':')
-	if idx <= 0 {
-		return trimmed
-	}
-	scheme := strings.ToLower(strings.TrimSpace(trimmed[:idx]))
-	if scheme == "http" || scheme == "socks5" {
-		return scheme + trimmed[idx:]
-	}
-	return trimmed
-}
-
-// ParseProxyLines tách văn bản nhiều dòng, kiểm tra hợp lệ và chuẩn hóa scheme Proxy về chữ thường.
-func ParseProxyLines(rawText string) ([]string, error) {
-	lines := strings.Split(strings.ReplaceAll(rawText, "\r\n", "\n"), "\n")
-	var proxies []string
-	for idx, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if err := ValidateProxyLine(trimmed); err != nil {
-			return nil, fmt.Errorf("dòng %d: %w", idx+1, err)
-		}
-		proxies = append(proxies, NormalizeProxyLine(trimmed))
-	}
-	if len(proxies) == 0 {
-		return nil, errors.New("vui lòng nhập ít nhất 1 dòng Proxy")
-	}
-	return proxies, nil
 }

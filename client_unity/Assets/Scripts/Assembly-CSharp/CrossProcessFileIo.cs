@@ -5,6 +5,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using UnityEngine;
 
 public static class CrossProcessFileIo
 {
@@ -12,6 +13,31 @@ public static class CrossProcessFileIo
     private static readonly int[] WriteBackoffMs = new int[] { 15, 30, 60, 100, 150 };
     private static readonly int[] ReadBackoffMs = new int[] { 10, 20, 40, 80 };
     private static readonly Mutex SharedMutex = CreateSharedMutex();
+
+    private static bool IsMobilePlatform()
+    {
+        return Application.platform == RuntimePlatform.Android
+            || Application.platform == RuntimePlatform.IPhonePlayer;
+    }
+
+    public static string ResolvePath(string path)
+    {
+        if (string.IsNullOrEmpty(path) || !IsMobilePlatform())
+        {
+            return path;
+        }
+        string normalized = path.Replace('\\', '/');
+        if (Path.IsPathRooted(normalized))
+        {
+            return normalized;
+        }
+        string root = !string.IsNullOrEmpty(Main.IMEI) ? Main.IMEI : Application.persistentDataPath;
+        if (string.IsNullOrEmpty(root))
+        {
+            return normalized;
+        }
+        return Path.Combine(root, normalized);
+    }
 
     private static string GetMutexScopeRoot()
     {
@@ -35,6 +61,10 @@ public static class CrossProcessFileIo
     {
         try
         {
+            if (IsMobilePlatform())
+            {
+                return null;
+            }
             string normalized = GetMutexScopeRoot().TrimEnd('\\', '/').ToLowerInvariant();
             string hex;
             using (SHA256 sha = SHA256.Create())
@@ -102,10 +132,11 @@ public static class CrossProcessFileIo
         {
             return null;
         }
+        string targetPath = ResolvePath(path);
         byte[] result = null;
         WithFileMutex(delegate
         {
-            if (!File.Exists(path))
+            if (!File.Exists(targetPath))
             {
                 return;
             }
@@ -113,7 +144,7 @@ public static class CrossProcessFileIo
             {
                 try
                 {
-                    using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (FileStream fs = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                     {
                         int total = (int)fs.Length;
                         byte[] buf = new byte[total];
@@ -176,9 +207,10 @@ public static class CrossProcessFileIo
         {
             return;
         }
+        string targetPath = ResolvePath(path);
         WithFileMutex(delegate
         {
-            string fullPath = Path.GetFullPath(path);
+            string fullPath = Path.GetFullPath(targetPath);
             string dir = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
             {
@@ -277,13 +309,14 @@ public static class CrossProcessFileIo
         {
             return;
         }
+        string targetPath = ResolvePath(path);
         WithFileMutex(delegate
         {
             try
             {
-                if (File.Exists(path))
+                if (File.Exists(targetPath))
                 {
-                    File.Delete(path);
+                    File.Delete(targetPath);
                 }
             }
             catch

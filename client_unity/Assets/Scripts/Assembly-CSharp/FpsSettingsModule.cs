@@ -121,6 +121,9 @@ public void ApplyFps() {
         if (syncToDisplay == false) {
             string label = GetCurrentFpsLabel();
             sbyte[] data = StorageUtil.ReadSBytes(label);
+            if (data == null) {
+                data = StorageUtil.ReadSBytes(FpsSettingsModule.moduleName);
+            }
             if (data != null) {
                 LoadSettings(data);
             }

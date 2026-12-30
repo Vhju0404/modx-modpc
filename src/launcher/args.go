@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"modx/hteam-modpc/src/account"
 	"modx/hteam-modpc/src/chung"
 	"modx/hteam-modpc/src/crypto"
 	"modx/hteam-modpc/src/storage"
@@ -54,9 +55,14 @@ func BuildLaunchArgs(acc storage.Account, cfg storage.Settings) ([]string, error
 		return nil, err
 	}
 
-	plainPass, err := crypto.DecryptPassword(acc.Password)
-	if err != nil {
-		return nil, fmt.Errorf("không giải mã được mật khẩu tài khoản #%d: %w", acc.ID, err)
+	plainPass := ""
+	if strings.TrimSpace(acc.Password) == "" && account.IsGuestUsername(acc.Username) {
+		plainPass = ""
+	} else {
+		plainPass, err = crypto.DecryptPassword(acc.Password)
+		if err != nil {
+			return nil, fmt.Errorf("không giải mã được mật khẩu tài khoản #%d: %w", acc.ID, err)
+		}
 	}
 	if strings.Contains(acc.Username, "|") || strings.Contains(plainPass, "|") {
 		return nil, fmt.Errorf("tài khoản #%d hoặc mật khẩu chứa ký tự '|' không hợp lệ cho tham số CLI", acc.ID)
@@ -100,31 +106,20 @@ func ServerKeyForAccount(username string, server int) string {
 func resolveProxyValue(accountProxy, settingProxy string) string {
 	switch strings.TrimSpace(settingProxy) {
 	case "", "0": // Dùng proxy riêng của từng nick
-		if strings.TrimSpace(accountProxy) == "" {
+		norm := account.NormalizeProxyLine(accountProxy)
+		if norm == "" {
 			return "null"
 		}
-		return normalizeProxyScheme(accountProxy)
+		return norm
 	case "1": // Không dùng proxy
 		return "null"
 	default: // Dùng proxy chung cấu hình ở panel
-		return normalizeProxyScheme(settingProxy)
+		norm := account.NormalizeProxyLine(settingProxy)
+		if norm == "" {
+			return "null"
+		}
+		return norm
 	}
-}
-
-func normalizeProxyScheme(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || strings.EqualFold(trimmed, "null") {
-		return "null"
-	}
-	idx := strings.IndexByte(trimmed, ':')
-	if idx <= 0 {
-		return trimmed
-	}
-	scheme := strings.ToLower(strings.TrimSpace(trimmed[:idx]))
-	if scheme == "http" || scheme == "socks5" {
-		return scheme + trimmed[idx:]
-	}
-	return trimmed
 }
 
 // CalcGridPosition tính tọa độ (x, y) đặt cửa sổ game trên lưới 192×208.

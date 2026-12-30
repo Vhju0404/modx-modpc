@@ -121,6 +121,12 @@ public bool MoveNext() {
     state = 2;
     return true;
     SelectLoop:
+    if (MaintenanceGuard.IsHoldingForMaintenance())
+    {
+        current = new WaitForSecondsRealtime(1f);
+        state = 7;
+        return true;
+    }
     Socks5Session sess = Socks5Session.GetInstance();
     if (ServerListScreen.ipSelect == owner.selectedServer - 1)
     {
@@ -236,6 +242,12 @@ public bool MoveNext() {
     state = 7;
     return true;
     Case8Body:
+    if (MaintenanceGuard.IsHoldingForMaintenance())
+    {
+        current = new WaitForSecondsRealtime(1f);
+        state = 7;
+        return true;
+    }
     Char ch8 = Char.GetChar();
     if (ch8 != null && !string.IsNullOrEmpty(ch8.currStrLevel))
     {

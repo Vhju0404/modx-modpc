@@ -68,27 +68,19 @@ public string BuildListText() {
 [CompilerGenerated]
 // RVA: 0x408840 Offset: 0x407440 VA: 0x10408840
 private void switchToMe() {
-    if (idCounts.Count < 1) {
-        return;
-    }
+    if (idCounts.Count < 1) return;
     Char ch = Char.GetChar();
-    if (ch == null || ch.arrItemBag == null) {
-        return;
-    }
+    if (ch == null || ch.arrItemBag == null) return;
+    AutoSkhLootFilter.Shared.Prune(ch.arrItemBag);
     for (int i = ch.arrItemBag.Length - 1; i >= 0; i--) {
         Item item = ch.arrItemBag[i];
-        if (item == null || item.template == null) {
-            continue;
-        }
-        if (!idCounts.ContainsKey(item.template.id)) {
-            continue;
-        }
-        int count = idCounts[item.template.id];
-        if (count > 0 && (item.getUpMax() == -1 || count <= item.getUpMax())) {
-            continue;
-        }
-        Service svc = (Service)(object)Service.GetInstance();
-        svc.useItem(2, 1, (sbyte)i, -1);
+        int minStars;
+        if (item == null || item.template == null || !idCounts.TryGetValue(item.template.id, out minStars)) continue;
+        if (!AutoSkhLootFilter.CanSafeDropByRule(item, minStars)) continue;
+        if (AutoSkhLootFilter.Shared.IsDropBlacklisted(item, i)) continue;
+        AutoSkhLootFilter.Shared.RecordDropAttempt(item, i);
+        sbyte slot = (sbyte)(item.indexUI >= 0 ? item.indexUI : i);
+        Service.GetInstance().useItem(2, 1, slot, -1);
         return;
     }
 }
@@ -108,6 +100,7 @@ public void LoadSettings(sbyte[] a) {
         excludeIds.Add(reader.readShort());
     }
     ParseItemList(reader.ReadString());
+    AutoSettingsPersistHelper.ReadPickupFlags(reader, this);
     list.SetText(string.Join(",", includeIds));
     cmdChooseArea.SetText(string.Join(",", excludeIds));
     oh_jja.SetText(BuildListText());
@@ -127,23 +120,9 @@ public string getAccountStorageKey() {
 // RVA: 0x406A40 Offset: 0x405640 VA: 0x10406A40
 public void sort() {
     try {
-    int local_8;
-    sbyte[] num2;
-    string var1;
-  local_8 = unchecked((int)0xffffffff);
-  local_8 = 0;
-  var1 = getAccountStorageKey();
-  num2 = StorageUtil.ReadSBytes(var1);
-  if (num2 == null) {
-    num2 = StorageUtil.ReadSBytes(ServerScr.storageKey);
-    if (num2 == null) {
-      return;
-    }
-  }
-  LoadSettings(num2);
-  return;
-    } catch {
-    }
+        sbyte[] num2 = StorageUtil.ReadSBytes(getAccountStorageKey()) ?? StorageUtil.ReadSBytes(ServerScr.storageKey);
+        if (num2 != null) LoadSettings(num2);
+    } catch { }
 }
 
 // RVA: 0x4074E0 Offset: 0x4060E0 VA: 0x104074E0
@@ -333,12 +312,16 @@ public void perform(int a, object b) {
         }
         case 5:
         {
+            AutoSettingsPersistHelper.CommitPickupInputs(this);
             StorageUtil.WriteSBytes(getAccountStorageKey(), SaveSettings());
+            if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Auto Nhặt Cho Tài Khoản!", 0);
             return;
         }
         case 6:
         {
+            AutoSettingsPersistHelper.CommitPickupInputs(this);
             StorageUtil.WriteSBytes(storageKey, SaveSettings());
+            if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Auto Nhặt Cho Toàn Bộ!", 0);
             return;
         }
         case 7:
@@ -545,6 +528,7 @@ public sbyte[] SaveSettings() {
         writer.WriteShort((short)id);
     }
     writer.WriteString(BuildListText());
+    AutoSettingsPersistHelper.AppendPickupFlags(writer, this);
     return writer.ToBytes();
 }
 
@@ -597,29 +581,25 @@ public void update() {
 
 // RVA: 0x407240 Offset: 0x405E40 VA: 0x10407240
 public void ParseItemList(string a) {
-    idCounts.Clear();
-    if (string.IsNullOrWhiteSpace(a)) {
-        return;
-    }
-    string[] parts = a.Split(',');
-    for (int i = 0; i < parts.Length; i++) {
-        string part = parts[i].Trim();
-        if (part.Length == 0) {
-            continue;
-        }
-        if (!part.Contains("-")) {
-            idCounts[int.Parse(part)] = 0;
-        }
-        else {
-            string[] sub = part.Split('-');
-            if (sub.Length != 2) {
-                throw new FormatException();
+    Dictionary<int, int> next = new Dictionary<int, int>();
+    if (!string.IsNullOrWhiteSpace(a)) {
+        string[] parts = a.Split(',');
+        for (int i = 0; i < parts.Length; i++) {
+            string part = parts[i].Trim();
+            if (part.Length == 0) continue;
+            if (!part.Contains("-")) {
+                next[int.Parse(part)] = 0;
+            } else {
+                string[] sub = part.Split('-');
+                if (sub.Length != 2) throw new FormatException();
+                int itemId = int.Parse(sub[0].Trim());
+                int count = int.Parse(sub[1].Trim());
+                next[itemId] = count < 1 ? 0 : count;
             }
-            int itemId = int.Parse(sub[0].Trim());
-            int count = int.Parse(sub[1].Trim());
-            idCounts[itemId] = count < 1 ? 0 : count;
         }
     }
+    idCounts.Clear();
+    foreach (KeyValuePair<int, int> kv in next) idCounts[kv.Key] = kv.Value;
 }
 
 // RVA: 0x404750 Offset: 0x403350 VA: 0x10404750

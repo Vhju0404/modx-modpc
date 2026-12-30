@@ -429,7 +429,17 @@ public void OpenMenu() {
         GameCanvas.gameTick = 0;
     }
     if (GameCanvas.currentScreen != null) {
-        if (ChatPopup.serverChatPopUp != null) {
+        bool mobileMenuHandled = false;
+        if (!Main.isPC && GameCanvas.currentDialog == null && !DialogWindow.instance.isShown) {
+            if (GlassAutoMenu.instance.IsShown && GlassAutoMenu.instance.Update()) {
+                mobileMenuHandled = true;
+            } else if (MobileMenuButton.instance.Update()) {
+                mobileMenuHandled = true;
+            }
+        }
+        if (mobileMenuHandled) {
+            // Đã xử lý chạm/kéo nút MENU X hoặc bảng Menu Auto 4x8
+        } else if (ChatPopup.serverChatPopUp != null) {
             ChatPopup.serverChatPopUp.update();
             ChatPopup.serverChatPopUp.updateKey();
         } else if (ChatPopup.currChatPopup != null) {
@@ -509,7 +519,7 @@ public void OpenMenu() {
     }
     Panel gsx = (Panel)(object)GameCanvas.panel;
     if (gsx != null && !gsx.isShow) {
-        if (!DialogWindow.instance.isShown && !GlassAutoMenu.instance.BlocksGameInput()) {
+        if (!DialogWindow.instance.isShown && !GlassAutoMenu.instance.BlocksGameInput() && !MobileMenuButton.instance.BlocksGameInput()) {
             if (ChatPopup.serverChatPopUp == null && GameCanvas.currentScreen != null) {
                 GameCanvas.currentScreen.Update();
             }
@@ -1325,6 +1335,9 @@ public void perform(int a, object b) {
                 GameCanvas.serverScr = new ServerListScreen();
             }
             ((ServerListScreen)(object)GameCanvas.serverScr).UpdateAlt();
+            if (!ServerListScreen.loadScreen) {
+                ServerListScreen.updateDeleteData();
+            }
             return;
         }
         case 8885: {
@@ -1534,15 +1547,18 @@ public void perform(int a, object b) {
 
 // RVA: 0x3872C0 Offset: 0x385EC0 VA: 0x103872C0
 public void onConnectionFail() {
+    string detail = (!Main.isPC && !string.IsNullOrEmpty(MobileTcpConnector.LastError))
+        ? ("\n" + MobileTcpConnector.LastError)
+        : string.Empty;
     if (GameCanvas.currentScreen != null && GameCanvas.currentScreen.Equals(SplashScr.instance)) {
-        GameCanvas.startOK(string.Concat(mResources.maychutathoacmatsong, " [1]"), 0x22b4, null);
+        GameCanvas.startOK(string.Concat(mResources.maychutathoacmatsong, " [1]", detail), 0x22b4, null);
         return;
     }
     Socks5Session.GetInstance().clearSendQueue();
     ((Session_ME2)(object)Session_ME2.GetInstance()).NetworkInit();
     ServerListScreen.isWait = false;
     if (Controller.isLoadingData) {
-        GameCanvas.startOK(string.Concat(mResources.maychutathoacmatsong, " [2]"), 0x22b4, null);
+        GameCanvas.startOK(string.Concat(mResources.maychutathoacmatsong, " [2]", detail), 0x22b4, null);
         Controller.isConnectionFail = false;
         return;
     }
@@ -2225,6 +2241,7 @@ public void PaintTop(mGraphics a) {
         }
     }
     TopNotifyBanner.Paint(g_arg);
+    if (!Main.isPC) { MobileMenuButton.instance.Draw(g_arg); }
     if (GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Draw(g_arg); }
     if (DialogWindow.instance.isShown) {
         DialogWindow.instance.Draw(g_arg);
@@ -2358,7 +2375,7 @@ public void paintChangeMap(mGraphics a) {
     mFont.tahoma_7_yellow.drawString(a, string.Concat("v", AutoController.version), GameCanvas.w - 2, 0xc, 1);
     mFont.tahoma_7_yellow.drawString(a, AutoController.footerText, 5, GameCanvas.h - 0xf, 0);
     if (ac.isUsingProxy) {
-        mFont.tahoma_7_yellow.drawString(a, "[Đang sử dụng Proxy]", GameCanvas.w - 2, GameCanvas.h - 0xf, 1);
+        mFont.tahoma_7_yellow.drawString(a, ProxyTunnelHelper.GetLoadingBanner(ac), GameCanvas.w - 2, GameCanvas.h - 0xf, 1);
     }
     a.DrawImageClipAlt(GameCanvas.imgShuriken, 0, (GameCanvas.gameTick % 9) * 16, 16, 16, 0, GameCanvas.hw, GameCanvas.h / 2 + 0x18, mGraphics.VCENTER | mGraphics.HCENTER);
     string suffix;
@@ -3415,6 +3432,12 @@ public static void LoadBg(int a) {
 
 // RVA: 0x384040 Offset: 0x382C40 VA: 0x10384040
 public static string GetPlatform() {
+  if (Application.platform == RuntimePlatform.Android) {
+    return "Android";
+  }
+  if (Application.platform == RuntimePlatform.IPhonePlayer) {
+    return "iOS";
+  }
   return "Pc platform xxx";
 }
 

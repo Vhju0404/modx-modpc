@@ -1390,19 +1390,19 @@ public void SendAccountData(string a, string b, string c, sbyte d) {
         ac.password = b;
         ac.selectedServer = ServerListScreen.ipSelect + 1;
     }
+    bool isAutoGuest = GuestAccountHelper.IsAutoGuest(ac);
+    string autoUser = ac.username != null ? ac.username.Trim() : string.Empty;
+    if (isAutoGuest && GameCanvas.loginScr != null)
+    {
+        GameCanvas.loginScr.isLogin2 = true;
+        StorageUtil.WriteText("userAo" + ServerListScreen.ipSelect.ToString(), autoUser);
+    }
     Message msg = CreateMessageAlt((sbyte)0);
     myWriter writer = msg.writer();
-    if (ac.coroutine_jpb == null)
-    {
-        writer.writeUTF(a);
-    }
-    else
-    {
-        writer.writeUTF(ac.username);
-    }
-    writer.writeUTF(ac.coroutine_jpb == null ? b : ac.password);
+    writer.writeUTF(ac.coroutine_jpb == null ? a : autoUser);
+    writer.writeUTF(isAutoGuest ? string.Empty : (ac.coroutine_jpb == null ? b : (ac.password ?? string.Empty)));
     writer.writeUTF(c);
-    writer.WriteByteValue(d);
+    writer.WriteByteValue(isAutoGuest ? (sbyte)1 : d);
     session.SendMessageQueued(msg);
     msg.cleanup();
     }

@@ -266,6 +266,9 @@ public override void UpdTouch_NewUI() {
     list.Add(new LabelValueItem("FPS Up Đệ (30 FPS)", 0x1e));
     list.Add(new LabelValueItem("FPS Up Đệ (5 FPS)", 5));
     list.Add(new ToggleOptionItem("Nhảy Tại Chỗ (Hỗ Trợ Up Đệ Kaioken)", AutoMoveSettings.instance.toggles[2], 3, AutoMoveSettings.instance, null));
+    list.Add(new ModuleCommandItem("Lưu Cho Tài Khoản", this, 2));
+    list.Add(new ModuleCommandItem("Lưu Cho Toàn Bộ", this, 3));
+    list.Add(new ModuleCommandItem("Reload Cài Đặt (Theo Toàn Bộ)", this, 4));
     list.AddRange(((AutoItemModule)(object)AutoItemModule.instance).BuildItemList());
     Char me = Char.GetChar();
     if (me != null && me.vSkill != null)
@@ -320,18 +323,69 @@ public AutoPetModule() {
 // RVA: 0x3E9D10 Offset: 0x3E8910 VA: 0x103E9D10
 static AutoPetModule() { }
 
+public string GetAccountStorageKey() {
+    Char me = Char.GetChar();
+    if (me == null)
+    {
+        return globalStorageKey;
+    }
+    return string.Concat(me.GetIdText(), "_", globalStorageKey);
+}
+
+public sbyte[] SaveSettings() {
+    return AutoSettingsPersistHelper.SerializePet(this);
+}
+
+public void LoadSettings(sbyte[] data) {
+    AutoSettingsPersistHelper.DeserializePet(this, data);
+}
+
+public void ReloadSavedSettings() {
+    try {
+        sbyte[] data = StorageUtil.ReadSBytes(GetAccountStorageKey());
+        if (data == null)
+        {
+            data = StorageUtil.ReadSBytes(globalStorageKey);
+        }
+        if (data != null)
+        {
+            LoadSettings(data);
+        }
+    } catch { }
+}
+
 // RVA: 0x3EA040 Offset: 0x3E8C40 VA: 0x103EA040 Slot: 5
 public void perform(int a, object b) {
-    if (a != 1)
+    switch (a)
     {
-        return;
+        case 1:
+            if (!flagShowPetInfo.value && !flagAttackForPet.value && !flagAutoBlackFlag.value && !flagAutoUnflagWhenHit.value && !flagAutoSplitFusion.value && !flagAutoBuffSelf.value && !flagAskBeans.value)
+            {
+                ((DelayTimerManager)(object)DelayTimerManager.instance).RemoveTimer(AutoPetModule.moduleName);
+                return;
+            }
+            ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(AutoPetModule.moduleName, 100.0f, new System.Action(autoTick));
+            return;
+        case 2:
+            StorageUtil.WriteSBytes(GetAccountStorageKey(), SaveSettings());
+            if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Up Đệ Cho Tài Khoản!", 0);
+            return;
+        case 3:
+            StorageUtil.WriteSBytes(globalStorageKey, SaveSettings());
+            if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Up Đệ Cho Toàn Bộ!", 0);
+            return;
+        case 4:
+        {
+            StorageUtil.SaveText(GetAccountStorageKey());
+            sbyte[] data = StorageUtil.ReadSBytes(globalStorageKey);
+            if (data != null)
+            {
+                LoadSettings(data);
+                UpdTouch_NewUI();
+            }
+            return;
+        }
     }
-    if (!flagShowPetInfo.value && !flagAttackForPet.value && !flagAutoBlackFlag.value && !flagAutoUnflagWhenHit.value && !flagAutoSplitFusion.value && !flagAskBeans.value)
-    {
-        ((DelayTimerManager)(object)DelayTimerManager.instance).RemoveTimer(AutoPetModule.moduleName);
-        return;
-    }
-    ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(AutoPetModule.moduleName, 100.0f, new System.Action(autoTick));
 }
 }
 

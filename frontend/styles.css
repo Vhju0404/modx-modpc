@@ -424,7 +424,51 @@ textarea.input { width: 100%; font-family: Consolas, monospace; resize: vertical
 .session-pill .sp-map { color: #93c5fd; }
 .session-pill .sp-meta { color: var(--muted); }
 
+/* Compact Proxy Pills & Live/Die Check (v2.0.3) */
+.proxy-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 390px; }
+.proxy-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: #141c28; border: 1px solid var(--border); border-radius: 5px;
+  padding: 2px 7px; font-size: 11.5px; line-height: 1.4; white-space: nowrap;
+}
+.proxy-scheme {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.3px;
+  padding: 0 4px; border-radius: 3px;
+  background: rgba(59, 130, 246, 0.22); color: #93c5fd;
+}
+.proxy-scheme.http { background: rgba(245, 185, 66, 0.2); color: #fcd34d; }
+.proxy-host { color: #e2e8f0; font-family: Consolas, monospace; font-size: 11.5px; }
+.proxy-sess { color: #a5b4fc; font-family: Consolas, monospace; font-size: 10.5px; }
+.proxy-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 999px;
+  font-family: Consolas, monospace; white-space: nowrap;
+}
+.proxy-badge.live { background: rgba(34, 197, 94, 0.16); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+.proxy-badge.die { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+.proxy-badge.wait { background: rgba(245, 185, 66, 0.14); color: #fde68a; border: 1px solid rgba(245, 185, 66, 0.35); }
+.proxy-check-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.proxy-check-list {
+  display: flex; flex-direction: column; gap: 4px; max-height: 185px; overflow-y: auto;
+  background: #0f1520; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+}
+.proxy-check-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+.proxy-check-row:last-child { border-bottom: none; }
+
+/* Auto Up SKH v2.6 Full Panel */
+.skh-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.skh-section { background: #131a25; border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+.skh-section-title { font-size: 12px; font-weight: 700; color: var(--gold); margin-bottom: 2px; }
+.skh-inline { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; }
+.skh-live-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(59,130,246,0.18); color: #93c5fd; }
+.skh-live-badge.farm { background: rgba(34,197,94,0.18); color: #86efac; }
+.skh-live-badge.shop { background: rgba(245,185,66,0.2); color: #fde68a; }
+.skh-live-badge.stop { background: rgba(239,68,68,0.18); color: #fca5a5; }
+.skh-loot-box { max-height: 150px; overflow-y: auto; background: #0f1520; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 11.5px; display: flex; flex-direction: column; gap: 3px; }
+.skh-loot-skh { color: #fde047; font-weight: 600; }
+.skh-loot-star { color: #7dd3fc; }
+
 @media (max-width: 980px) {
-  .control-grid, .about-grid { grid-template-columns: 1fr; }
+  .control-grid, .about-grid, .skh-grid-2 { grid-template-columns: 1fr; }
   .config-grid { grid-template-columns: repeat(2, 1fr); }
 }

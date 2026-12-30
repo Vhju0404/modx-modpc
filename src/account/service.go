@@ -67,10 +67,11 @@ func (s *Service) ListForDisplay(hideUser, hideProxy bool) ([]DisplayAccount, er
 }
 
 // AddOne kiểm tra dữ liệu, mã hóa mật khẩu 3DES và thêm 1 tài khoản vào CSDL.
+// Tài khoản User ảo (User123456...) được phép để trống mật khẩu để đăng nhập dạng guest (type=1).
 func (s *Service) AddOne(in AddOneInput) (storage.Account, error) {
 	username := strings.TrimSpace(in.Username)
 	password := strings.TrimSpace(in.Password)
-	if username == "" || password == "" {
+	if username == "" || (password == "" && !IsGuestUsername(username)) {
 		return storage.Account{}, errors.New("tài khoản và mật khẩu không được để trống")
 	}
 	if strings.Contains(username, "|") || strings.Contains(password, "|") {
@@ -120,7 +121,7 @@ func (s *Service) ImportBulk(in ImportBulkInput) (int, error) {
 			proxy = NormalizeProxyLine(proxy)
 		}
 		storedPass := item.Password
-		if !in.AlreadyEncrypted {
+		if !in.AlreadyEncrypted || (storedPass == "" && IsGuestUsername(item.Username)) {
 			if strings.Contains(item.Password, "|") {
 				return 0, fmt.Errorf("dòng %d (%s): mật khẩu không được chứa ký tự '|'", idx+1, item.Username)
 			}

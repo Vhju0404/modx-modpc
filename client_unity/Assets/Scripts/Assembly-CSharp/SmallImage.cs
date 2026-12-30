@@ -376,8 +376,12 @@ public static void PaintPartFlipped(mGraphics a, int b, int c, int d, int e, int
 // RVA: 0x2A3480 Offset: 0x2A2080 VA: 0x102A3480
 public static void createImage(int a) {
     if (imgNew == null || a < 0 || a >= imgNew.Length) return;
-    string path = string.Concat("/SmallImage/Small", a.ToString(), ".png");
+    string path = string.Concat("/smallimage/Small", a.ToString(), ".png");
     Image img = GameCanvas.LoadImageRes(path);
+    if (img == null)
+    {
+        img = GameCanvas.LoadImageRes(string.Concat("/SmallImage/Small", a.ToString(), ".png"));
+    }
     if (img == null)
     {
         Small sm = new Small(imgEmpty, a);

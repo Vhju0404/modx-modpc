@@ -99,6 +99,22 @@ public void perform(int a, object b) {
         ((DelayTimerManager)(object)DelayTimerManager.instance).RemoveTimer(AutoCloseModule.moduleName);
         return;
     }
+    if (a == 5)
+    {
+        MaintenanceGuard.SaveToRms(this, true);
+        return;
+    }
+    if (a == 6)
+    {
+        MaintenanceGuard.SaveToRms(this, false);
+        return;
+    }
+    if (a == 7)
+    {
+        MaintenanceGuard.LoadFromRms(this, true);
+        UpdTouch_NewUI();
+        return;
+    }
     SubmitIconButton field = null;
 try {
         if (a == 2)
@@ -122,10 +138,15 @@ try {
 // RVA: 0x3E3C30 Offset: 0x3E2830 VA: 0x103E3C30 Slot: 4
 public override void UpdTouch_NewUI() {
     List<UIWidget> list = new List<UIWidget>();
+    list.Add(new SectionHeaderItem("Theo Bảo Trì"));
+    list.Add(new ToggleOptionItem("Thoát Khi Sắp Bảo Trì", MaintenanceGuard.flagExitBeforeMaintenance));
+    list.Add(new StepperIntItem("Còn Dưới (Phút) Thì Thoát", MaintenanceGuard.exitBeforeMinutes, MaintenanceGuard.MinExitBeforeMinutes, MaintenanceGuard.MaxExitBeforeMinutes, 1));
+    list.Add(new StepperIntItem("Online Lại Sau Bảo Trì (Phút)", MaintenanceGuard.reloginAfterMinutes, MaintenanceGuard.MinReloginAfterMinutes, MaintenanceGuard.MaxReloginAfterMinutes, 1));
+    list.Add(new SectionHeaderItem("Điều Kiện Tắt Game Khác"));
     list.Add(new ToggleOptionItem("Thoát Game Theo Sức Mạnh Đệ", conditionFlags[0], 1, this, null));
     list.Add(new ToggleOptionItem("Thoát Game Theo Thời Gian Online", conditionFlags[1], 1, this, null));
     list.Add(new ToggleOptionItem("Thoát Game Theo Mốc Thời Gian", conditionFlags[2], 1, this, null));
-    list.Add(new ToggleOptionItem("Thoát Game Khi Có Thông Báo Bảo Trì", conditionFlags[3], 1, this, null));
+    list.Add(new ToggleOptionItem("Thoát Game Ngay Khi Có TB Bảo Trì", conditionFlags[3], 1, this, null));
     list.Add(new ToggleOptionItem("Thoát Game Khi Đủ Số Lượng Item (Tất Cả Cùng Đủ)", conditionFlags[4], 1, this, null));
     list.Add(new ToggleOptionItem("Thoát Game Khi Đủ Số Lượng Item (Chỉ Cần Đủ 1 Loại)", conditionFlags[5], 1, this, null));
     list.Add(new LongValueItem("Sức Mạnh Đệ Tử Vượt", 100, onlineTimeLimit));
@@ -133,7 +154,10 @@ public override void UpdTouch_NewUI() {
     list.Add(new IntValueItem("Mốc Giờ (theo 24h)", 100, hourMilestone));
     list.Add(new IntValueItem("Mốc Phút", 100, minuteMilestone));
     list.Add(new EditableValueItem("D/S ItemID", itemListInput));
-    DialogWindow.instance.Show("Tự Động Tắt Game", 250, 200, list);
+    list.Add(new ModuleCommandItem("Lưu Cho Tài Khoản", this, 5));
+    list.Add(new ModuleCommandItem("Lưu Cho Toàn Bộ", this, 6));
+    list.Add(new ModuleCommandItem("Reload Cài Đặt (Theo Toàn Bộ)", this, 7));
+    DialogWindow.instance.Show("Tự Động Tắt Game", 275, 220, list);
 }
 
 // RVA: 0x3E34D0 Offset: 0x3E20D0 VA: 0x103E34D0
@@ -158,6 +182,7 @@ public bool CheckOnlineTime() {
 // RVA: 0x3E4480 Offset: 0x3E3080 VA: 0x103E4480
 public void Refresh() {
   anyItemMode = 0 != 0;
+  MaintenanceGuard.LoadFromRms(this, false);
   return;
 }
 

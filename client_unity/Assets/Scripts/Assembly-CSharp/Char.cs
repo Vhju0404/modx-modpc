@@ -1979,25 +1979,30 @@ public void setPos(short a, short b, sbyte c) {
 }
 
 // RVA: 0x154680 Offset: 0x153280 VA: 0x10154680
+private string text_fzeSource;
 public string GetIdText() {
-    if (!string.IsNullOrEmpty(text_fze))
+    if (!string.IsNullOrEmpty(text_fze) && string.Equals(text_fzeSource, currStrLevel, StringComparison.Ordinal))
     {
         return text_fze;
     }
-    if (currStrLevel == null)
+    if (string.IsNullOrEmpty(currStrLevel))
     {
-        return "";
+        text_fze = string.Empty;
+        text_fzeSource = currStrLevel;
+        return string.Empty;
     }
     string uVar1 = currStrLevel;
     string iVar5 = currStrLevel;
     if (!uVar1.Contains("["))
     {
         text_fze = iVar5;
+        text_fzeSource = currStrLevel;
         return iVar5;
     }
-    string[] parts = iVar5.Split(new char[] { ' ' });
-    string last = parts[parts.Length - 1];
+    string[] parts = iVar5.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+    string last = parts.Length > 0 ? parts[parts.Length - 1] : iVar5;
     text_fze = last;
+    text_fzeSource = currStrLevel;
     return last;
 }
 

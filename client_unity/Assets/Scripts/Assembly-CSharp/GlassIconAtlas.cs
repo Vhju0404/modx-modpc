@@ -14,19 +14,81 @@ public enum GlassIconId
 
 public static class GlassIconAtlas
 {
-    private const int TexSize = 48;
-    private static readonly Dictionary<GlassIconId, Texture2D> s_cache = new Dictionary<GlassIconId, Texture2D>();
+    private const int TexSize = 40;
+    private const int IconCount = 34;
+    private static readonly Texture2D[] s_cache = new Texture2D[IconCount];
+    private static readonly Color32[][] s_prebaked = new Color32[IconCount][];
+    private static readonly float[] s_starX = new float[11];
+    private static readonly float[] s_starY = new float[11];
+    private static int s_bgStarted;
+    private static bool s_allUploaded;
+
+    static GlassIconAtlas()
+    {
+        for (int i = 0; i <= 10; i++)
+        {
+            double ang = Math.PI * 0.5 + i * (Math.PI / 5.0);
+            float rad = (i % 2 == 0) ? 0.64f : 0.26f;
+            s_starX[i] = (float)(Math.Cos(ang) * rad);
+            s_starY[i] = (float)(Math.Sin(ang) * rad);
+        }
+    }
+
+    public static void StartBackgroundPrewarm()
+    {
+        if (System.Threading.Interlocked.Exchange(ref s_bgStarted, 1) != 0) return;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            for (int i = 0; i < IconCount; i++)
+            {
+                if (s_prebaked[i] == null)
+                {
+                    s_prebaked[i] = ComputeIconPixels((GlassIconId)i);
+                }
+            }
+        });
+    }
+
+    public static void PrewarmTexturesImmediate(int maxCount)
+    {
+        if (s_allUploaded) return;
+        int uploaded = 0;
+        int readyCount = 0;
+        for (int i = 0; i < IconCount; i++)
+        {
+            if (s_cache[i] != null)
+            {
+                readyCount++;
+                continue;
+            }
+            if (uploaded < maxCount && s_prebaked[i] != null)
+            {
+                s_cache[i] = UploadTexture(s_prebaked[i]);
+                uploaded++;
+                readyCount++;
+            }
+        }
+        if (readyCount >= IconCount) s_allUploaded = true;
+    }
 
     public static Texture2D Get(GlassIconId id)
     {
-        Texture2D tex;
-        if (s_cache.TryGetValue(id, out tex) && tex != null) return tex;
-        tex = BakeIcon(id);
-        s_cache[id] = tex;
+        int idx = (int)id;
+        if (idx < 0 || idx >= IconCount) return null;
+        Texture2D tex = s_cache[idx];
+        if (tex != null) return tex;
+        Color32[] pixels = s_prebaked[idx];
+        if (pixels == null)
+        {
+            pixels = ComputeIconPixels(id);
+            s_prebaked[idx] = pixels;
+        }
+        tex = UploadTexture(pixels);
+        s_cache[idx] = tex;
         return tex;
     }
 
-    private static Texture2D BakeIcon(GlassIconId id)
+    private static Texture2D UploadTexture(Color32[] pixels)
     {
         Texture2D tex = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, false)
         {
@@ -34,68 +96,84 @@ public static class GlassIconAtlas
             filterMode = FilterMode.Bilinear,
             hideFlags = HideFlags.HideAndDontSave
         };
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        return tex;
+    }
 
-        Color[] pixels = new Color[TexSize * TexSize];
-        float halfStroke = 0.056f;
-        float aa = 2.0f / TexSize;
-
+    private static Color32[] ComputeIconPixels(GlassIconId id)
+    {
+        Color32[] pixels = new Color32[TexSize * TexSize];
+        float halfStroke = 0.058f;
+        float invAa = TexSize * 0.5f;
         for (int py = 0; py < TexSize; py++)
         {
             float ny = ((py + 0.5f) / TexSize) * 2f - 1f;
+            int row = py * TexSize;
             for (int px = 0; px < TexSize; px++)
             {
                 float nx = ((px + 0.5f) / TexSize) * 2f - 1f;
                 float d = EvalIcon(id, nx, ny, halfStroke);
-                pixels[py * TexSize + px] = new Color(1f, 1f, 1f, Mathf.Clamp01(0.5f - d / aa));
+                float a = 0.5f - d * invAa;
+                byte alpha = a <= 0f ? (byte)0 : (a >= 1f ? (byte)255 : (byte)(a * 255f + 0.5f));
+                pixels[row + px] = new Color32(255, 255, 255, alpha);
             }
         }
-        tex.SetPixels(pixels);
-        tex.Apply(false, true);
-        return tex;
+        return pixels;
     }
 
     private static float SdCircle(float x, float y, float cx, float cy, float r)
     {
         float dx = x - cx, dy = y - cy;
-        return Mathf.Sqrt(dx * dx + dy * dy) - r;
+        return (float)Math.Sqrt(dx * dx + dy * dy) - r;
     }
 
     private static float SdRing(float x, float y, float cx, float cy, float r, float w)
     {
-        return Mathf.Abs(SdCircle(x, y, cx, cy, r)) - w;
+        float v = SdCircle(x, y, cx, cy, r);
+        return (v < 0f ? -v : v) - w;
     }
 
     private static float SdSeg(float px, float py, float ax, float ay, float bx, float by, float w)
     {
         float pax = px - ax, pay = py - ay, bax = bx - ax, bay = by - ay;
         float denom = bax * bax + bay * bay;
-        float h = denom > 1e-6f ? Mathf.Clamp01((pax * bax + pay * bay) / denom) : 0f;
+        float h = denom > 1e-6f ? (pax * bax + pay * bay) / denom : 0f;
+        if (h < 0f) h = 0f; else if (h > 1f) h = 1f;
         float dx = pax - bax * h, dy = pay - bay * h;
-        return Mathf.Sqrt(dx * dx + dy * dy) - w;
+        return (float)Math.Sqrt(dx * dx + dy * dy) - w;
     }
 
     private static float SdRoundBox(float px, float py, float cx, float cy, float hx, float hy, float r)
     {
-        float qx = Mathf.Abs(px - cx) - hx + r, qy = Mathf.Abs(py - cy) - hy + r;
-        float ox = Mathf.Max(qx, 0f), oy = Mathf.Max(qy, 0f);
-        return Mathf.Min(Mathf.Max(qx, qy), 0f) + Mathf.Sqrt(ox * ox + oy * oy) - r;
+        float adx = px - cx; if (adx < 0f) adx = -adx;
+        float ady = py - cy; if (ady < 0f) ady = -ady;
+        float qx = adx - hx + r, qy = ady - hy + r;
+        float ox = qx > 0f ? qx : 0f, oy = qy > 0f ? qy : 0f;
+        float m = qx > qy ? qx : qy;
+        return (m < 0f ? m : 0f) + (float)Math.Sqrt(ox * ox + oy * oy) - r;
     }
 
     private static float SdRoundBoxOutline(float px, float py, float cx, float cy, float hx, float hy, float r, float w)
     {
-        return Mathf.Abs(SdRoundBox(px, py, cx, cy, hx, hy, r)) - w;
+        float v = SdRoundBox(px, py, cx, cy, hx, hy, r);
+        return (v < 0f ? -v : v) - w;
     }
 
     private static float SdArc(float x, float y, float cx, float cy, float r, float aMin, float aMax, float w)
     {
         float dx = x - cx, dy = y - cy;
-        float ang = Mathf.Atan2(dy, dx);
-        if (ang >= aMin && ang <= aMax) return Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - r) - w;
-        float ax = cx + Mathf.Cos(aMin) * r, ay = cy + Mathf.Sin(aMin) * r;
-        float bx = cx + Mathf.Cos(aMax) * r, by = cy + Mathf.Sin(aMax) * r;
-        float da = Mathf.Sqrt((x - ax) * (x - ax) + (y - ay) * (y - ay)) - w;
-        float db = Mathf.Sqrt((x - bx) * (x - bx) + (y - by) * (y - by)) - w;
-        return Mathf.Min(da, db);
+        float ang = (float)Math.Atan2(dy, dx);
+        if (ang >= aMin && ang <= aMax)
+        {
+            float v = (float)Math.Sqrt(dx * dx + dy * dy) - r;
+            return (v < 0f ? -v : v) - w;
+        }
+        float ax = cx + (float)Math.Cos(aMin) * r, ay = cy + (float)Math.Sin(aMin) * r;
+        float bx = cx + (float)Math.Cos(aMax) * r, by = cy + (float)Math.Sin(aMax) * r;
+        float da = (float)Math.Sqrt((x - ax) * (x - ax) + (y - ay) * (y - ay)) - w;
+        float db = (float)Math.Sqrt((x - bx) * (x - bx) + (y - by) * (y - by)) - w;
+        return da < db ? da : db;
     }
 
     private static float U(float a, float b) { return a < b ? a : b; }
@@ -157,11 +235,7 @@ public static class GlassIconAtlas
                 float d = 10f;
                 for (int i = 0; i < 10; i++)
                 {
-                    float a0 = Mathf.PI * 0.5f + i * (Mathf.PI / 5f);
-                    float a1 = Mathf.PI * 0.5f + (i + 1) * (Mathf.PI / 5f);
-                    float rad0 = (i % 2 == 0) ? 0.64f : 0.26f;
-                    float rad1 = ((i + 1) % 2 == 0) ? 0.64f : 0.26f;
-                    d = U(d, SdSeg(x, y, Mathf.Cos(a0) * rad0, Mathf.Sin(a0) * rad0, Mathf.Cos(a1) * rad1, Mathf.Sin(a1) * rad1, w * 0.9f));
+                    d = U(d, SdSeg(x, y, s_starX[i], s_starY[i], s_starX[i + 1], s_starY[i + 1], w * 0.9f));
                 }
                 return d;
             }

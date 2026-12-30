@@ -2143,9 +2143,12 @@ public void doDoubleClickToObj(mGraphics a) {
     int x2 = padBtnMidX;
     int y2 = padBtnMidY;
     a.DrawImageCentered(img2, x2 + 0x14, y2 + 0x14, mGraphics.VCENTER | mGraphics.HCENTER);
-    foreach (AutoToggleButton btn in AutoController.instance.autoButtons)
+    if (Main.isPC || GlassUiTheme.ShowMobileHotkeys)
     {
-        btn.Draw(a);
+        foreach (AutoToggleButton btn in AutoController.instance.autoButtons)
+        {
+            btn.Draw(a);
+        }
     }
 }
 
@@ -5397,7 +5400,7 @@ public void updateSS() {
         }
     }
     GamePad inp = de_hwn;
-    if (inp.isGamePad == false) {
+    if (inp.isGamePad == false && (Main.isPC || GlassUiTheme.ShowMobileHotkeys)) {
         foreach (AutoToggleButton btn in AutoController.instance.autoButtons) {
             btn.OnPress();
         }
@@ -7402,6 +7405,9 @@ public void HandleMessage(Message a) {
         uint u = 0;
         while (intArray_htf != null) {
             if (intArray_htf.Length <= (int)u) {
+                if (AutoSkhModule.instance != null && AutoSkhModule.instance.isActive) {
+                    AutoSkhModule.instance.OnZoneListReceived();
+                }
                 Char ch = Char.GetChar();
                 if (ch == null) break;
                 if (ch.mobFocus != null) {

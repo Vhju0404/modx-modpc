@@ -15,7 +15,7 @@ using System.Threading;
 using UnityEngine;
 
 
-public class TField : ICommandHandler // TypeDefIndex
+public partial class TField : ICommandHandler // TypeDefIndex
 {
 // Fields
 public bool isFocused; // 0x8
@@ -41,6 +41,14 @@ public bool showCaret; // 0x38
 public int textWidth; // 0x3C
 public bool textPasted; // 0x40
 private TouchScreenKeyboard keyboard; // 0x44
+protected int caretPos;
+protected int selAnchor = -1;
+protected int viewStart;
+protected bool isDraggingSelect;
+protected bool finishedDragThisFrame;
+protected float lastClickTime;
+protected int clickStreak;
+protected int lastClickCharIdx = -1;
 
 // Methods
 
@@ -56,38 +64,43 @@ public void doChangeToTextBox() {
     {
         text = string.Empty;
     }
+    ClampCaretAndSelection();
     mFont font = mFont.tahoma_8b;
-    int width_arg = font.GetTextWidth(text);
-    displayText = text;
-    if (width - 0x1e < width_arg)
+    string logical = GetVisualSourceText();
+    if (font == null)
     {
-        for (int i = text.Length - 2; i > -1; i--)
-        {
-            string sub = text.Substring(i, text.Length - i);
-            int subWidth = font.GetTextWidth(sub);
-            if (width - 0x1e < subWidth)
-            {
-                displayText = sub;
-                break;
-            }
-        }
+        displayText = logical;
+        textWidth = 0;
+        return;
     }
-    if (inputType == TField.TYPE_PASSWORD || isPassword)
+    int availW = Math.Max(24, width - 26);
+    if (caretPos < viewStart)
     {
-        string masked = "";
-        int j = 0;
-        while (true)
-        {
-            if (displayText.Length <= j)
-            {
-                displayText = masked;
-                break;
-            }
-            masked = string.Concat(masked, "*");
-            j++;
-        }
+        viewStart = caretPos;
     }
-    textWidth = font.GetTextWidth(string.Concat(displayText, "a")) - font.GetTextWidth("a") - 1;
+    if (viewStart > logical.Length)
+    {
+        viewStart = logical.Length;
+    }
+    // Cuộn phải nếu con trỏ vượt quá độ rộng hiển thị
+    while (viewStart < caretPos && font.GetTextWidth(logical.Substring(viewStart, caretPos - viewStart)) > availW)
+    {
+        viewStart++;
+    }
+    // Giữ tràn đẹp bên trái nếu còn khoảng trống sau khi xóa
+    while (viewStart > 0 && font.GetTextWidth(logical.Substring(viewStart - 1)) <= availW)
+    {
+        viewStart--;
+    }
+    // Cắt chuỗi hiển thị tối đa vừa trong availW kể từ viewStart
+    int visLen = logical.Length - viewStart;
+    while (visLen > 0 && font.GetTextWidth(logical.Substring(viewStart, visLen)) > availW)
+    {
+        visLen--;
+    }
+    displayText = logical.Substring(viewStart, visLen);
+    int caretInVis = Math.Max(0, Math.Min(caretPos - viewStart, displayText.Length));
+    textWidth = MeasurePrefixWidth(font, displayText, caretInVis);
 }
 
 // RVA: 0x346820 Offset: 0x345420 VA: 0x10346820 Slot: 4
@@ -171,6 +184,15 @@ public void setFocused(bool a) {
 
 // RVA: 0x346DC0 Offset: 0x3459C0 VA: 0x10346DC0 Slot: 6
 public virtual void clear() {
+    if (finishedDragThisFrame)
+    {
+        finishedDragThisFrame = false;
+        if (HasSelection())
+        {
+            isFocused = true;
+            return;
+        }
+    }
     if (GameCanvas.isPointer(x - 0x14 + width, y, 0x28, height))
     {
         setDau();
@@ -179,10 +201,11 @@ public virtual void clear() {
     }
     if (GameCanvas.isPointer(x, y, width - 0x14, height))
     {
-        setFocus(true);
+        HandlePointerFocusAndSelect(GameCanvas.px);
         return;
     }
     isFocused = false;
+    selAnchor = -1;
 }
 
 // RVA: 0x347870 Offset: 0x346470 VA: 0x10347870
@@ -206,6 +229,7 @@ public virtual void DrawIcon(mGraphics a) {
         font = mFont.tahoma_7b_focus;
         text_arg = hintText;
     }
+    DrawSelectionHighlight(a, (height - mScreen.ITEM_HEIGHT - 1) / 2 + y + 5, 0x10);
     font.drawString(a, text_arg, x + 5, y + 2 + (height - fontHeight) / 2, 0);
     if (isFocused && showCaret)
     {
@@ -273,6 +297,11 @@ public void setFocus(bool a) {
         {
             TField.instance = null;
         }
+        if (keyboard != null)
+        {
+            keyboard.active = false;
+            keyboard = null;
+        }
     }
     else
     {
@@ -284,12 +313,16 @@ public void setFocus(bool a) {
         {
             return;
         }
-        TouchScreenKeyboardType keyboardType = (TouchScreenKeyboardType)4;
-        if (inputType != TField.TYPE_NUMERIC)
-        {
-            keyboardType = (TouchScreenKeyboardType)1;
-        }
         bool secure = inputType == TField.TYPE_PASSWORD || isPassword;
+        TouchScreenKeyboardType keyboardType = TouchScreenKeyboardType.Default;
+        if (inputType == TField.TYPE_NUMERIC)
+        {
+            keyboardType = TouchScreenKeyboardType.NumberPad;
+        }
+        else if (secure)
+        {
+            keyboardType = TouchScreenKeyboardType.ASCIICapable;
+        }
         keyboard = TouchScreenKeyboard.Open(TField.instance.text, keyboardType, false, false, secure, false, TField.instance.hintText);
     }
 
@@ -302,11 +335,28 @@ public static bool IsKeyboardVisible() {
 
 // RVA: 0x347470 Offset: 0x346070 VA: 0x10347470
 private void SetTextInternal(string a) {
-    text = string.Concat(text, a);
+    if (string.IsNullOrEmpty(a)) return;
+    string clean = a.Replace("\r", "").Replace("\n", "");
     if (inputType == TField.TYPE_NUMERIC)
     {
-        text = Regex.Replace(text, "(?!^)-|[^0-9\\-]", "");
+        clean = Regex.Replace(clean, "[^0-9\\-]", "");
     }
+    DeleteSelectionInternal();
+    string cur = text ?? string.Empty;
+    ClampCaretAndSelection();
+    string next = string.Concat(cur.Substring(0, caretPos), clean, cur.Substring(caretPos));
+    if (inputType == TField.TYPE_NUMERIC)
+    {
+        next = Regex.Replace(next, "(?!^)-|[^0-9\\-]", "");
+    }
+    if (maxLength > 0 && next.Length > maxLength)
+    {
+        next = next.Substring(0, maxLength);
+    }
+    int delta = next.Length - cur.Length;
+    text = next;
+    caretPos = Math.Max(0, Math.Min(text.Length, caretPos + Math.Max(0, delta)));
+    selAnchor = -1;
     if (keyboard != null)
     {
         keyboard.text = text;
@@ -327,6 +377,8 @@ public TField SetText(string a) {
     if (a != null)
     {
         text = a;
+        caretPos = text.Length;
+        selAnchor = -1;
         if (a == "" && keyboard != null)
         {
             keyboard.text = string.Empty;
@@ -348,19 +400,19 @@ public bool keyPressed(int a) {
         {
             return true;
         }
+        if (Input.GetKey((KeyCode)0x132) || Input.GetKey((KeyCode)0x131))
+        {
+            return true;
+        }
         if (Input.GetKeyDown((KeyCode)8) == false)
         {
-            if (maxLength <= text.Length)
-            {
-                return true;
-            }
             if (inputType == TField.TYPE_NUMERIC)
             {
                 if ((a < 0x30 || 0x39 < a) && a != 0x2d)
                 {
                     return false;
                 }
-                if (a == 0x2d && 0 < text.Length)
+                if (a == 0x2d && (caretPos > 0 || (text.Length > 0 && !HasSelection())))
                 {
                     return false;
                 }
@@ -369,21 +421,38 @@ public bool keyPressed(int a) {
             {
                 return true;
             }
-            string text_arg = string.Concat(text, char.ToString((char)(a & 0xffff)));
-            text_arg = VietnameseTelexConverter.ConvertTelex(text_arg);
-            SetText(text_arg);
+            if (!HasSelection() && maxLength <= text.Length)
+            {
+                return true;
+            }
+            DeleteSelectionInternal();
+            string cur = text ?? string.Empty;
+            ClampCaretAndSelection();
+            string left = string.Concat(cur.Substring(0, caretPos), char.ToString((char)(a & 0xffff)));
+            string right = cur.Substring(caretPos);
+            left = VietnameseTelexConverter.ConvertTelex(left);
+            string combined = string.Concat(left, right);
+            if (maxLength > 0 && combined.Length > maxLength)
+            {
+                return true;
+            }
+            text = combined;
+            caretPos = Math.Min(text.Length, left.Length);
+            selAnchor = -1;
+            if (keyboard != null) keyboard.text = text;
+            doChangeToTextBox();
             return true;
         }
-        if (text.Length < 1)
+        if (!DeleteSelectionInternal() && caretPos > 0)
         {
-            return true;
+            text = string.Concat(text.Substring(0, caretPos - 1), text.Substring(caretPos));
+            caretPos--;
+            if (keyboard != null) keyboard.text = text;
+            doChangeToTextBox();
         }
-        SetText(text.Substring(0, text.Length - 1));
         return true;
     }
-    TextEditor textEditor = new TextEditor();
-    textEditor.Paste();
-    SetTextInternal(textEditor.text);
+    SetTextInternal(GUIUtility.systemCopyBuffer);
     textPasted = true;
     return true;
 }
@@ -395,13 +464,35 @@ public void setPasswordTest() {
     {
         if (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer)
         {
-            SetText(keyboard.text);
+            TouchScreenKeyboard.Status st = keyboard.status;
+            if (st != TouchScreenKeyboard.Status.Canceled)
+            {
+                string kbText = keyboard.text ?? string.Empty;
+                if (maxLength > 0 && kbText.Length > maxLength)
+                {
+                    kbText = kbText.Substring(0, maxLength);
+                }
+                SetText(kbText);
+            }
+            if (st == TouchScreenKeyboard.Status.Done
+                || st == TouchScreenKeyboard.Status.Canceled
+                || st == TouchScreenKeyboard.Status.LostFocus)
+            {
+                keyboard = null;
+                isFocused = false;
+                if (TField.instance == this)
+                {
+                    TField.instance = null;
+                }
+            }
         }
     }
+    UpdateMouseDragSelect(Math.Max(16, width - 0x14));
     if (GameCanvas.isPointerClick)
     {
         clear();
     }
+    finishedDragThisFrame = false;
 }
 }
 

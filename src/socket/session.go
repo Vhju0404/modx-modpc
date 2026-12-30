@@ -22,6 +22,8 @@ const (
 // SessionInfo mô tả trạng thái 1 cửa sổ game đang kết nối vào ControlManager.
 type SessionInfo struct {
 	ID          int    `json:"id"`
+	AccountID   int    `json:"accountId,omitempty"`
+	ExitIP      string `json:"exitIp,omitempty"`
 	RemoteAddr  string `json:"remoteAddr"`
 	ConnectedAt string `json:"connectedAt"`
 	CharName    string `json:"charName,omitempty"`
@@ -35,6 +37,12 @@ type SessionInfo struct {
 	Power       int64  `json:"power,omitempty"`
 	ServerIndex int    `json:"serverIndex,omitempty"`
 	FPS         int    `json:"fps,omitempty"`
+	SkhState    string `json:"skhState,omitempty"`
+	SkhStatus   string `json:"skhStatus,omitempty"`
+	SkhCount    int    `json:"skhCount,omitempty"`
+	StarCount   int    `json:"starCount,omitempty"`
+	BoxSummary  string `json:"boxSummary,omitempty"`
+	LuckPct     int    `json:"luckPct,omitempty"`
 }
 
 type session struct {
@@ -126,10 +134,32 @@ func (s *session) readLoop() {
 
 func (s *session) updateTelemetry(next SessionInfo) bool {
 	s.stateMu.Lock()
-	major := s.state.CharName != next.CharName || s.state.MapID != next.MapID || s.state.ZoneID != next.ZoneID
+	major := s.state.CharName != next.CharName || s.state.MapID != next.MapID || s.state.ZoneID != next.ZoneID ||
+		s.state.AccountID != next.AccountID || s.state.ExitIP != next.ExitIP
+	// Giữ lại telemetry SKH khi nhận STATE định kỳ
+	next.SkhState = s.state.SkhState
+	next.SkhStatus = s.state.SkhStatus
+	next.SkhCount = s.state.SkhCount
+	next.StarCount = s.state.StarCount
+	next.BoxSummary = s.state.BoxSummary
+	next.LuckPct = s.state.LuckPct
 	s.state = next
 	s.stateMu.Unlock()
 	return major
+}
+
+func (s *session) updateSkhTelemetry(skhState, skhStatus string, skhCount, starCount int, boxSummary string, luckPct int) bool {
+	s.stateMu.Lock()
+	changed := s.state.SkhState != skhState || s.state.SkhStatus != skhStatus ||
+		s.state.SkhCount != skhCount || s.state.StarCount != starCount || s.state.BoxSummary != boxSummary || s.state.LuckPct != luckPct
+	s.state.SkhState = skhState
+	s.state.SkhStatus = skhStatus
+	s.state.SkhCount = skhCount
+	s.state.StarCount = starCount
+	s.state.BoxSummary = boxSummary
+	s.state.LuckPct = luckPct
+	s.stateMu.Unlock()
+	return changed
 }
 
 func (s *session) close() {

@@ -86,6 +86,9 @@ public partial class AutoController
             }
             AutoControlArbiter.SyncSpecialTrainEdge(false);
         }
+        if (AutoSkhModule.instance != null && AutoSkhModule.instance.isActive) {
+            AutoSkhModule.instance.Stop(false);
+        }
         if (AutoTrainModule.instance != null && AutoTrainModule.instance.boolSetting_juf != null) {
             AutoTrainModule.instance.boolSetting_juf.value = false;
             if (AutoTrainModule.instance.gobackState != null && AutoTrainModule.instance.gobackState.kb_jsq != null) {
@@ -159,11 +162,12 @@ public partial class AutoController
         string charName = SanitizeTelemetryField(me.GetIdText());
         string mapName = SanitizeTelemetryField(SafeMapName(TileMap.mapID));
         int fpsVal = Main.main != null ? Main.main.fps : 0;
+        string exitIp = SanitizeTelemetryField(ProxyTunnelHelper.GetCurrentExitIp());
         string stateLine = string.Concat(new string[] {
             "STATE|", charName, "|", TileMap.mapID.ToString(), "|", mapName, "|",
             TileMap.zoneID.ToString(), "|", me.cHP.ToString(), "|", me.cMaxHP.ToString(), "|",
             me.cMP.ToString(), "|", me.cMaxMP.ToString(), "|", me.cPower.ToString(), "|",
-            selectedServer.ToString(), "|", fpsVal.ToString()
+            selectedServer.ToString(), "|", fpsVal.ToString(), "|", nrdId.ToString(), "|", exitIp
         });
         if (localConn) GameSocketClient.instance.SendText(stateLine);
         if (sendAlt) GameSocketClient.instanceAlt.SendText(stateLine);

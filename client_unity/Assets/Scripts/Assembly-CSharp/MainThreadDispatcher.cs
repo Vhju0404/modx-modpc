@@ -26,12 +26,15 @@ private ConcurrentQueue<Action> actionQueue; // 0x8
 // RVA: 0x3EAA20 Offset: 0x3E9620 VA: 0x103EAA20
 public void Update() {
     Action action;
-    while (actionQueue.TryDequeue(out action))
+    int budget = Main.isPC ? int.MaxValue : 12;
+    int executed = 0;
+    while (executed < budget && actionQueue.TryDequeue(out action))
     {
         if (action == null)
         {
             continue;
         }
+        executed++;
         try
         {
             action();

@@ -68,6 +68,7 @@ public override void DrawIcon(mGraphics a) {
         font = mFont.tahoma_7b_focus;
         text_arg = hintText;
     }
+    DrawSelectionHighlight(a, y + 2, height - 6);
     font.drawString(a, text_arg, x + 5, (height - fh) / 2 + y - 1, 0);
     if (isFocused && showCaret)
     {
@@ -82,12 +83,12 @@ public override void DrawIcon(mGraphics a) {
 
 // RVA: 0x1E3660 Offset: 0x1E2260 VA: 0x101E3660 Slot: 6
 public override void clear() {
-    if (GameCanvas.isPointerMove)
+    if (finishedDragThisFrame)
     {
-        if (GameCanvas.isPointer(x, y, width, height))
+        finishedDragThisFrame = false;
+        if (HasSelection())
         {
-            SetText(string.Empty);
-            setFocus(true);
+            isFocused = true;
             return;
         }
     }
@@ -99,13 +100,14 @@ public override void clear() {
             isFocused = true;
             return;
         }
-        if (GameCanvas.isPointer(x, y, width - 0x14, height))
-        {
-            setFocus(true);
-            return;
-        }
+    }
+    if (GameCanvas.isPointer(x, y, width - 0x14, height))
+    {
+        HandlePointerFocusAndSelect(GameCanvas.px);
+        return;
     }
     setFocused(false);
+    selAnchor = -1;
 }
 
 // RVA: 0x1E3810 Offset: 0x1E2410 VA: 0x101E3810 Slot: 8

@@ -183,8 +183,7 @@ public void NetworkInit() {
 // RVA: 0x2A18A0 Offset: 0x2A04A0 VA: 0x102A18A0
 public void doConnect(string a, int b) {
     int myGen = sessionGen;
-    TcpClient localSc = new TcpClient();
-    localSc.Connect(a, b);
+    TcpClient localSc = MobileTcpConnector.Connect(a, b);
     NetworkStream localStream = localSc.GetStream();
     BinaryReader localDis = new BinaryReader(localStream, new UTF8Encoding());
     BinaryWriter localDos = new BinaryWriter(localStream, new UTF8Encoding());

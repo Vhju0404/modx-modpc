@@ -66,8 +66,8 @@ public void Draw(mGraphics a) {
     bool glassMode = GlassUiTheme.GlassPanel;
     if (glassMode)
     {
-        bool closeHover = GameCanvas.pxMouse >= x + width - 24 && GameCanvas.pxMouse <= x + width
-            && GameCanvas.pyMouse >= y && GameCanvas.pyMouse <= y + 25;
+        bool closeHover = GameCanvas.pxMouse >= x + width - 26 && GameCanvas.pxMouse <= x + width
+            && GameCanvas.pyMouse >= y && GameCanvas.pyMouse <= y + 0x1a;
         GlassUiTheme.DrawDialogGlassFrame(x, y, width, height, 0x1a, closeHover);
         mFont.tahoma_7b_white.drawStringBorder(a, title, width / 2 + x, y + 7, mFont.CENTER, mFont.tahoma_7b_dark);
     }
@@ -151,6 +151,7 @@ public void Close() {
   selectedItem = null;
   pressTime = 0f;
   isDragging = false;
+  if (TField.instance != null) TField.instance.setFocus(false);
   return;
 }
 
@@ -165,9 +166,9 @@ private void updateScroll() {
     }
     else
     {
-        if (!isDragging)
+        if (!isDragging && (TField.instance == null || !TField.instance.IsDraggingSelect))
         {
-            if (GameCanvas.isPointerHoldIn(x, y, width, height))
+            if (GameCanvas.isPointerHoldIn(contentX, contentY, contentWidth, contentHeight))
             {
                 isDragging = true;
                 dragStartX = GameCanvas.pxFirst;
@@ -226,8 +227,10 @@ public void Update() {
             return;
         }
     }
-    if (GlassUiTheme.GlassPanel && !isDragging && GameCanvas.isPointerDown && GameCanvas.isPointerJustRelease && GameCanvas.isPointerClick
-        && GameCanvas.isPointer(x + width - 24, y, 24, 25))
+    if (GlassUiTheme.GlassPanel && GameCanvas.isPointerClick && GameCanvas.isPointerJustRelease
+        && GameCanvas.isPointer(x + width - 26, y, 26, 0x1a)
+        && GameCanvas.pxFirst >= x + width - 28 && GameCanvas.pxFirst <= x + width
+        && GameCanvas.pyFirst >= y && GameCanvas.pyFirst <= y + 0x1a)
     {
         Close();
         GameCanvas.resetBg();
@@ -310,6 +313,27 @@ public void Show(string a, int b, int c, List<UIWidget> d) {
     if (d == null)
     {
         return;
+    }
+    if (d.Count == 1 && d[0] is TrainStatsItem)
+    {
+        if (b > 0 && b < 276) b = 276;
+        if (c < 146) c = 146;
+    }
+    if (a == "Select Skill")
+    {
+        bool hasSaveBtn = false;
+        for (int i = 0; i < d.Count; i++)
+        {
+            if (d[i] is ModuleCommandItem) { hasSaveBtn = true; break; }
+        }
+        if (!hasSaveBtn)
+        {
+            d.Add(new ModuleCommandItem("Lưu Cho Tài Khoản", AutoSettingsPersistHelper.SkillSelectHandler, 1));
+            d.Add(new ModuleCommandItem("Lưu Cho Toàn Bộ", AutoSettingsPersistHelper.SkillSelectHandler, 2));
+            d.Add(new ModuleCommandItem("Reload Cài Đặt (Theo Toàn Bộ)", AutoSettingsPersistHelper.SkillSelectHandler, 3));
+        }
+        if (b > 0 && b < 210) b = 210;
+        if (c < 210) c = 210;
     }
     width = Res.tan(b);
     if (GameCanvas.w - 10 < width)

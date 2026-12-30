@@ -43,6 +43,8 @@
           <div class="toolbar-group">
             <button id="btn-add-one" class="btn btn-primary">+ Thêm 1 TK</button>
             <button id="btn-import-bulk" class="btn btn-accent">+ Nhập nhiều TK</button>
+            <button id="btn-check-proxy" class="btn" title="Kiểm tra Proxy sống/chết (Live/Die) + Exit IP cho nick chọn (hoặc toàn bộ nếu chưa chọn)">🔍 Check Proxy</button>
+            <button id="btn-rotate-proxy" class="btn btn-accent" title="Đổi session IP mới cho Proxy xoay của nick chọn và đẩy đổi IP trực tiếp xuống tab đang chạy">🔄 Đổi IP Proxy</button>
             <button id="btn-arrange" class="btn">Sắp xếp cửa sổ</button>
             <button id="btn-reset-ids" class="btn">Sắp lại STT</button>
             <button id="btn-delete-all" class="btn btn-danger-outline">Xóa tất cả</button>
@@ -158,7 +160,7 @@
                 <option value="1">Không dùng Proxy</option>
                 <option value="custom">Dùng 1 Proxy chung</option>
               </select>
-              <input type="text" id="cfg-proxy-custom" class="input hidden" placeholder="http:host:port:user:pass" />
+              <input type="text" id="cfg-proxy-custom" class="input hidden" placeholder="socks5://user:pass@host:port hoặc http:host:port:user:pass" />
             </div>
 
             <div class="cfg-field">
@@ -336,7 +338,7 @@
       <section id="tab-upskh" class="tab-panel">
         <div class="upskh-layout">
           <div class="card">
-            <h3 class="card-title">Cấu hình Auto Up Sét Kích Hoạt (MOD X · H TEAM)</h3>
+            <h3 class="card-title">Auto Up Sét Kích Hoạt (Full Engine · Giữ nguyên Train Up Vàng)</h3>
             <div class="form-grid">
               <div class="cfg-field">
                 <label>Phiên áp dụng</label>
@@ -345,8 +347,17 @@
                 </select>
               </div>
               <div class="cfg-field">
+                <label>Chế độ Farm</label>
+                <select id="skh-mode" class="input">
+                  <option value="tdlt">Tự Động Luyện Tập (TĐLT)</option>
+                  <option value="normal">Thường (không dùng TĐLT)</option>
+                  <option value="private_ticket">Map Riêng (Vé riêng tư [1825])</option>
+                </select>
+              </div>
+              <div class="cfg-field">
                 <label>Hành tinh / Bản đồ Up SKH</label>
                 <select id="skh-planet" class="input">
+                  <option value="auto">Tự động theo hành tinh (TD M3 · NM M11 · XD M17)</option>
                   <option value="trai_dat">Trái Đất — Đồi hoa cúc (Map 3)</option>
                   <option value="namec">Namếc — Thung lũng Namếc (Map 11)</option>
                   <option value="xayda">Xayda — Rừng cọ (Map 17)</option>
@@ -359,31 +370,101 @@
               </div>
             </div>
 
-            <div class="skh-toggles mt-10">
-              <label class="skh-check">
-                <input type="checkbox" id="skh-clover" checked />
-                <span>Dùng Cỏ 4 lá (<code>item 1635</code>) mỗi</span>
-                <input type="number" id="skh-clover-sec" class="input input-xs" min="10" value="600" /> giây
-              </label>
-              <label class="skh-check">
-                <input type="checkbox" id="skh-ticket" />
-                <span>Dùng Vé riêng tư (<code>item 1825</code>) mỗi</span>
-                <input type="number" id="skh-ticket-sec" class="input input-xs" min="10" value="900" /> giây
-              </label>
-              <label class="skh-check">
-                <input type="checkbox" id="skh-attack" checked />
-                <span>Tự động bật Tàn sát (<code>tansat_on</code>)</span>
-              </label>
-              <label class="skh-check">
-                <input type="checkbox" id="skh-zone" checked />
-                <span>Tự động đổi khu (<code>zone 0..19</code>) mỗi</span>
-                <input type="number" id="skh-zone-sec" class="input input-xs" min="5" value="60" /> giây
-              </label>
-              <label class="skh-check">
-                <input type="checkbox" id="skh-revive" checked />
-                <span>Tự động hồi sinh (<code>hs</code>) mỗi</span>
-                <input type="number" id="skh-revive-sec" class="input input-xs" min="3" value="10" /> giây
-              </label>
+            <div class="skh-grid-2 mt-10">
+              <div class="skh-section">
+                <div class="skh-section-title">🗺 Khu vực &amp; Chống kẹt SM</div>
+                <div class="skh-inline">
+                  <span>Chiến lược khu:</span>
+                  <select id="skh-zone-strat" class="input input-sm">
+                    <option value="empty">Tự tìm khu vắng</option>
+                    <option value="fixed">Cố định khu</option>
+                    <option value="stay">Giữ nguyên khu</option>
+                  </select>
+                  <span>Khu cố định:</span>
+                  <input type="number" id="skh-fixed-zone" class="input input-xs" min="0" max="99" value="0" />
+                </div>
+                <div class="skh-inline">
+                  <span>Đổi khu khi ≥</span>
+                  <input type="number" id="skh-max-players" class="input input-xs" min="0" max="20" value="2" />
+                  <span>người khác · Không nhảy SM sau</span>
+                  <input type="number" id="skh-noexp-sec" class="input input-xs" min="0" max="600" value="45" />
+                  <span>giây</span>
+                </div>
+                <label class="skh-check"><input type="checkbox" id="skh-attack" checked /><span>Tự động bật Tàn sát (Train Up Vàng giữ nguyên)</span></label>
+              </div>
+
+              <div class="skh-section">
+                <div class="skh-section-title">🎒 Lọc SKH 14 Bộ · Cất Rương · Bán Rác</div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-keep-skh" checked /><span>Giữ SKH 14 bộ</span></label>
+                  <span>· Giữ đồ ≥</span>
+                  <input type="number" id="skh-min-stars" class="input input-xs" min="0" max="8" value="3" />
+                  <span>sao</span>
+                </div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-store-home" checked /><span>Tự về nhà cất rương</span></label>
+                  <span>Khi full:</span>
+                  <select id="skh-box-full" class="input input-sm">
+                    <option value="keep_farming">Tiếp tục farm</option>
+                    <option value="stop_at_home">Dừng tại nhà</option>
+                  </select>
+                </div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-sell-trash" checked /><span>Tự bán rác NPC làng (không bán SKH/Sao/HSD)</span></label>
+                  <input type="text" id="skh-sell-ids" class="input input-sm" placeholder="ID bán thêm (vd: 225,226)" />
+                </div>
+              </div>
+
+              <div class="skh-section">
+                <div class="skh-section-title">🍀 Vật phẩm &amp; Sinh tồn (0 Ngọc)</div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-clover" checked /><span>Dùng Cỏ 4 lá (<code>1635</code>)</span></label>
+                  <label class="skh-check"><input type="checkbox" id="skh-tdlt" checked /><span>Dùng TĐLT (<code>521/1523/1524</code>)</span></label>
+                </div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-rev-home" checked /><span>Hồi sinh về nhà (0 ngọc)</span></label>
+                  <label class="skh-check"><input type="checkbox" id="skh-rev-gem" /><span>HS tại chỗ (1 ngọc)</span></label>
+                  <label class="skh-check"><input type="checkbox" id="skh-clan-bean" /><span>Xin đậu bang</span></label>
+                </div>
+                <div class="skh-inline">
+                  <span>Ăn đậu HP≤</span><input type="number" id="skh-bean-hp" class="input input-xs" min="0" max="95" value="35" />%
+                  <span>MP≤</span><input type="number" id="skh-bean-mp" class="input input-xs" min="0" max="95" value="25" />%
+                  <span>Nho tím TL≤</span><input type="number" id="skh-grape" class="input input-xs" min="0" max="95" value="20" />%
+                </div>
+              </div>
+
+              <div class="skh-section">
+                <div class="skh-section-title">🛒 Tự Mua Santa &amp; Bùa BHM (Mặc định TẮT · Khóa Ngọc)</div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-buy-bar" /><span>Mua Thỏi vàng khi ≥</span></label>
+                  <input type="number" id="skh-bar-gold" class="input input-sm" min="500000000" step="50000000" value="550000000" style="width:120px" />
+                </div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-buy-tdlt" /><span>Mua TĐLT</span></label>
+                  <select id="skh-tdlt-pack" class="input input-xs" style="width:116px">
+                    <option value="1524">500p (1524)</option>
+                    <option value="1523">200p (1523)</option>
+                    <option value="521">20p (521)</option>
+                  </select>
+                  <label class="skh-check"><input type="checkbox" id="skh-buy-clover" /><span>Mua Cỏ 4 lá</span></label>
+                  <label class="skh-check"><input type="checkbox" id="skh-buy-ticket" /><span>Mua Vé riêng</span></label>
+                </div>
+                <div class="skh-inline">
+                  <label class="skh-check"><input type="checkbox" id="skh-buy-title" /><span>Mua Danh hiệu</span></label>
+                  <label class="skh-check"><input type="checkbox" id="skh-buy-charm" /><span>Mua Bùa BHM</span></label>
+                  <select id="skh-charm-dur" class="input input-xs" style="width:76px">
+                    <option value="1h">1 giờ</option>
+                    <option value="8h">8 giờ</option>
+                    <option value="1m">1 tháng</option>
+                  </select>
+                  <span>Giữ ≥</span><input type="number" id="skh-min-gem" class="input input-xs" min="0" value="100" />
+                  <select id="skh-gem-lock" class="input input-xs" style="width:92px">
+                    <option value="green">Ngọc xanh</option>
+                    <option value="pink">Hồng ngọc</option>
+                    <option value="total">Tổng ngọc</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             <div class="inline-row mt-12">
@@ -394,20 +475,25 @@
           </div>
 
           <div class="card">
-            <h3 class="card-title">Các luồng Auto Up SKH đang chạy</h3>
+            <h3 class="card-title">Trạng thái Auto Up SKH thời gian thực</h3>
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Session</th>
-                  <th>Map ID</th>
-                  <th>Tùy chọn</th>
-                  <th>Bắt đầu lúc</th>
+                  <th>Session / NV</th>
+                  <th>Map / Khu</th>
+                  <th>Trạng thái FSM</th>
+                  <th>May mắn · SKH/Sao · Rương</th>
                   <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody id="skh-active-tbody"></tbody>
             </table>
             <div id="skh-empty" class="empty-state">Chưa có luồng Auto Up SKH nào đang chạy.</div>
+            <div class="inline-row justify-between mt-10">
+              <span class="skh-section-title" style="margin:0">✨ Nhật ký nhặt đồ SKH / Sao</span>
+              <button type="button" id="btn-skh-clear-loot" class="btn btn-sm">Xóa log</button>
+            </div>
+            <div id="skh-loot-box" class="skh-loot-box mt-4"><div class="muted">Chưa có món SKH/Sao mới trong phiên này.</div></div>
           </div>
         </div>
       </section>
@@ -463,6 +549,8 @@
     <button data-ctx="password">🔑 Thay đổi mật khẩu</button>
     <button data-ctx="note">📝 Thay đổi ghi chú</button>
     <button data-ctx="proxy">🌐 Thay đổi Proxy</button>
+    <button data-ctx="check-proxy">🔍 Check Proxy (Live/Die)</button>
+    <button data-ctx="rotate-proxy">🔄 Đổi IP Proxy mới</button>
     <button data-ctx="clear-proxy">🧹 Xóa Proxy</button>
     <hr />
     <button data-ctx="delete" class="danger">🗑 Xóa tài khoản chọn</button>

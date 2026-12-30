@@ -85,6 +85,8 @@ public void LoadSettings(sbyte[] a) {
         {
             globalDelayRow.SetText(globalDelayMs.value.ToString());
         }
+        SendGlobalChat();
+        UpdateTimers();
 
     } catch { }
 }

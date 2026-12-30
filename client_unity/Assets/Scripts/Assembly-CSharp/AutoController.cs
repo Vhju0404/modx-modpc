@@ -793,7 +793,7 @@ public void ConfigureStunTargets(int a) {
     AutoCombatModule.instance.SendSkillPacket(Char.GetChar().mobFocus);
 }
 
-private static string SafeMapName(int mapId) {
+public static string SafeMapName(int mapId) {
     string[] mapNames = TileMap.stringArray_nqx;
     if (mapNames != null && mapId >= 0 && mapId < mapNames.Length && mapNames[mapId] != null)
     {
@@ -1848,6 +1848,12 @@ public void DrawHud(mGraphics a) {
         local_18 = iVar10;
         fontB.drawStringBorder(a, text, 0x14, iVar10, 0, mFont.tahoma_7_grey);
     }
+    if (isUsingProxy)
+    {
+        iVar10 = iVar10 + 10;
+        local_18 = iVar10;
+        mFont.tahoma_7_yellow.drawStringBorder(a, ProxyTunnelHelper.GetHudLabel(this), 0x14, iVar10, 0, mFont.tahoma_7_grey);
+    }
     if (AutoMapEngine.instance != null && AutoMapEngine.instance.targetMapId >= 0)
     {
         font = mFont.tahoma_7_yellow;
@@ -1955,6 +1961,19 @@ public void DrawHud(mGraphics a) {
         iVar10 = iVar10 + 10;
         font.drawStringBorder(a, text, 0x14, iVar10, 0, mFont.tahoma_7_grey);
     }
+    if (AutoSkhModule.instance.isActive)
+    {
+        fontB = mFont.tahoma_7_yellow;
+        text = string.Concat("Auto SKH [", AutoSkhModule.instance.fsmState, "]: ", AutoSkhModule.instance.statusText);
+        iVar10 = iVar10 + 10;
+        fontB.drawStringBorder(a, text, 0x14, iVar10, 0, mFont.tahoma_7_grey);
+    }
+    string maintHud = MaintenanceGuard.GetInWorldHudLine();
+    if (!string.IsNullOrEmpty(maintHud))
+    {
+        iVar10 = iVar10 + 10;
+        mFont.tahoma_7_yellow.drawStringBorder(a, maintHud, 0x14, iVar10, 0, mFont.tahoma_7_grey);
+    }
     holder = AutoDailyTaskModule.instance.flagEnabled;
     if (holder.value)
     {
@@ -1969,52 +1988,13 @@ public void DrawHud(mGraphics a) {
     }
     holder = AutoPetModule.instance != null ? AutoPetModule.instance.flagShowPetInfo : null;
     mainCh = Char.GetMainChar();
+    int debuffY = iVar10 + 80;
     if (holder != null && holder.value && mainCh != null)
     {
-        font = mFont.tahoma_7_yellow;
-        text = "Đệ Tử:";
-        font.drawStringBorder(a, text, 0x14, iVar10 + 10, 0, mFont.tahoma_7_grey);
-        fontB = mFont.tahoma_7_yellow;
-        text = "Sức Mạnh: ";
-        text2 = NinjaUtil.getDate2(mainCh.cPower);
-        text = string.Concat(text, text2);
-        subY = iVar10 + 0x14;
-        fontB.drawStringBorder(a, text, 0x1e, subY, 0, mFont.tahoma_7_grey);
-        font = mFont.tahoma_7_yellow;
-        text2 = "Thể Lực: ";
-        text3 = NinjaUtil.getDate2(mainCh.skillStateTimer);
-        text4 = "/";
-        text5 = NinjaUtil.getDate2(mainCh.cMaxStamina);
-        text4 = string.Concat(text2, text3, text4, text5);
-        subY = subY + 10;
-        font.drawStringBorder(a, text4, 0x1e, subY, 0, mFont.tahoma_7_grey);
-        font = mFont.tahoma_7_yellow;
-        text2 = "HP: ";
-        text3 = NinjaUtil.getDate2(mainCh.cHP);
-        text4 = "/";
-        text5 = NinjaUtil.getDate2(mainCh.cMaxHP);
-        text4 = string.Concat(text2, text3, text4, text5);
-        uVar1 = (uint)subY;
-        font.drawStringBorder(a, text4, 0x1e, subY + 10, 0, mFont.tahoma_7_grey);
-        font = mFont.tahoma_7_yellow;
-        text = "KI: ";
-        text2 = NinjaUtil.getDate2(mainCh.cMP);
-        text3 = "/";
-        text4 = NinjaUtil.getDate2(mainCh.cMaxMP);
-        text4 = string.Concat(text, text2, text3, text4);
-        font.drawStringBorder(a, text4, 0x1e, (int)uVar1 + 0x14, 0, mFont.tahoma_7_grey);
-        fontB = mFont.tahoma_7_yellow;
-        text3 = "Sức Đánh: ";
-        text4 = NinjaUtil.getDate2(mainCh.attackPower);
-        text4 = string.Concat(text3, text4);
-        font.drawStringBorder(a, text4, 0x1e, (int)uVar1 + 0x1e, 0, mFont.tahoma_7_grey);
-        fontB = mFont.tahoma_7_yellow;
-        text4 = "Giáp: ";
-        text5 = NinjaUtil.getDate2(mainCh.armor);
-        text4 = string.Concat(text4, text5);
-        fontB.drawStringBorder(a, text4, 0x1e, (int)uVar1 + 0x28, 0, mFont.tahoma_7_grey);
+        int ownerId = Char.GetChar() != null ? Char.GetChar().cID : 0;
+        debuffY = PetPowerRateTracker.DrawPetHud(a, mainCh, ownerId, iVar10);
     }
-    DrawDebuffTimers(a, 0x14, iVar10 + 80);
+    DrawDebuffTimers(a, 0x14, debuffY);
     return;
 }
 
@@ -2036,6 +2016,8 @@ public void Update() {
     AutoBeanSettings.instance.Update();
     AutoCombatModule.instance.Update();
     ServerScr.instance.updateKey();
+    AutoSkhModule.instance.Update();
+    MaintenanceGuard.TickMainThread();
     SkinModModule.instance.Update();
     if (GameSocketClient.instance != null)
     {
@@ -2063,26 +2045,29 @@ public void stopAutoCrackBall() {
 // RVA: 0x192BE0 Offset: 0x1917E0 VA: 0x10192BE0
 public void LoadGreetingConfig() {
     sessionStartTime = TimeUtils.GetCurrentTimeMillis();
-    AutoMapEngine.instance.rebuildDynamicSteps();
-    FpsSettingsModule.instance.ApplyFps();
-    AutoFusionModule.instance.RefreshSettings();
-    AutoBeanSettings.instance.loadSavedSettings();
-    AutoChatModule.instance.SendPublicChat();
-    AutoItemModule.instance.Reload();
-    AutoStatUpSettings.instance.reloadSavedSettings();
-    AutoCombatModule.instance.SaveStunLists();
-    ServerScr.instance.sort();
-    AutoTrainModule.instance.RefreshTrainState();
-    GraphicsSettingsModule.instance.ReloadAndApply();
-    AutoCaptchaModule.instance.Init();
-    ZoneInfoModule.instance.PersistSettings();
-    AutoAttackCharModule.instance.Start();
-    GameSocketClient.instance.Disconnect();
-    GameSocketClient.instanceAlt.Disconnect();
-    BossNotificationModule.instance.Init();
-    SkinModModule.instance.PersistSettings();
-    AutoCloseModule.instance.Refresh();
-    AutoRecallSettings.instance.loadSavedSettings();
+    AutoSettingsPersistHelper.SafeReload(() => PetPowerRateTracker.Reset());
+    AutoSettingsPersistHelper.SafeReload(() => AutoMapEngine.instance.rebuildDynamicSteps());
+    AutoSettingsPersistHelper.SafeReload(() => FpsSettingsModule.instance.ApplyFps());
+    AutoSettingsPersistHelper.SafeReload(() => AutoFusionModule.instance.RefreshSettings());
+    AutoSettingsPersistHelper.SafeReload(() => AutoBeanSettings.instance.loadSavedSettings());
+    AutoSettingsPersistHelper.SafeReload(() => AutoChatModule.instance.SendPublicChat());
+    AutoSettingsPersistHelper.SafeReload(() => AutoItemModule.instance.Reload());
+    AutoSettingsPersistHelper.SafeReload(() => AutoStatUpSettings.instance.reloadSavedSettings());
+    AutoSettingsPersistHelper.SafeReload(() => AutoCombatModule.instance.SaveStunLists());
+    AutoSettingsPersistHelper.SafeReload(() => ServerScr.instance.sort());
+    AutoSettingsPersistHelper.SafeReload(() => AutoPetModule.instance.ReloadSavedSettings());
+    AutoSettingsPersistHelper.SafeReload(() => AutoTrainModule.instance.RefreshTrainState());
+    AutoSettingsPersistHelper.SafeReload(() => AutoSettingsPersistHelper.LoadSelectedSkills(false));
+    AutoSettingsPersistHelper.SafeReload(() => GraphicsSettingsModule.instance.ReloadAndApply());
+    AutoSettingsPersistHelper.SafeReload(() => AutoCaptchaModule.instance.Init());
+    AutoSettingsPersistHelper.SafeReload(() => ZoneInfoModule.instance.PersistSettings());
+    AutoSettingsPersistHelper.SafeReload(() => AutoAttackCharModule.instance.Start());
+    AutoSettingsPersistHelper.SafeReload(() => GameSocketClient.instance.Disconnect());
+    AutoSettingsPersistHelper.SafeReload(() => GameSocketClient.instanceAlt.Disconnect());
+    AutoSettingsPersistHelper.SafeReload(() => BossNotificationModule.instance.Init());
+    AutoSettingsPersistHelper.SafeReload(() => SkinModModule.instance.PersistSettings());
+    AutoSettingsPersistHelper.SafeReload(() => AutoCloseModule.instance.Refresh());
+    AutoSettingsPersistHelper.SafeReload(() => AutoRecallSettings.instance.loadSavedSettings());
     PingMonitor.instance.ping = 0;
     DelayTimerManager.instance.ScheduleTimer(PingMonitor.pingTimerKey, 3000f, new Action(PingMonitor.instance.sendPing));
     DelayTimerManager.instance.StopAll();
@@ -3351,13 +3336,6 @@ public void LoadEncodedConfig() {
                 lockFilePath = "Data\\Login\\" + GetServerKey();
                 coroutine_jpb = Main.main.StartCoroutine(RunGuardLoop());
             }
-            if (allowedServerIds.Count == 0)
-            {
-                for (int i = 0; i < 10; i++)
-                {
-                    allowedServerIds.Add(i);
-                }
-            }
             isKeyVerified = true;
             throttleUpdates = false;
         }
@@ -3365,7 +3343,13 @@ public void LoadEncodedConfig() {
         {
             isKeyVerified = true;
             throttleUpdates = false;
-            return;
+        }
+    }
+    if (allowedServerIds.Count == 0)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            allowedServerIds.Add(i);
         }
     }
 }

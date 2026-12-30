@@ -114,6 +114,9 @@ func (a *App) initCoreServices(port int, allowLAN bool) error {
 			"message":   reason,
 		})
 	})
+	a.sock.SetOnSkhLoot(func(ev socket.SkhLootEvent) {
+		a.emitEvent("skh:loot", ev)
+	})
 
 	if port > 0 {
 		if _, err := os.Stat(a.paths.PortFile); os.IsNotExist(err) {
@@ -266,6 +269,12 @@ func (a *App) GetSettings() (storage.Settings, error) {
 // SaveSettings lưu toàn bộ cấu hình vào SettingView, đồng bộ Data\port.ini + Data\captcha_*.ini
 // và đẩy lệnh nạp lại cấu hình Captcha xuống các cửa sổ game đang kết nối.
 func (a *App) SaveSettings(cfg storage.Settings) error {
+	trimmedProxy := strings.TrimSpace(cfg.ProxyClient)
+	if trimmedProxy != "" && trimmedProxy != "0" && trimmedProxy != "1" {
+		if norm, err := account.ParseProxyLine(trimmedProxy); err == nil {
+			cfg.ProxyClient = norm.Canonical()
+		}
+	}
 	if err := a.store.SaveSettings(cfg); err != nil {
 		return err
 	}
@@ -343,6 +352,144 @@ func (a *App) ChangeProxy(ids []int, rawProxyText string) error {
 // ClearProxy xóa Proxy khỏi các tài khoản chọn.
 func (a *App) ClearProxy(ids []int) error {
 	return a.accounts.ClearProxy(ids)
+}
+
+// CheckProxyLines kiểm tra sống/chết (Live/Die) thực tế cho từng dòng Proxy trong hộp thoại gán Proxy.
+func (a *App) CheckProxyLines(rawText string) []account.ProxyCheckResult {
+	return account.CheckProxyLines(a.launchContext(), rawText)
+}
+
+// CheckAccountProxies kiểm tra sống/chết Proxy đang gán cho các tài khoản chọn (hoặc toàn bộ nếu ids rỗng).
+func (a *App) CheckAccountProxies(ids []int) ([]account.AccountProxyCheckResult, error) {
+	var accs []storage.Account
+	var err error
+	if len(ids) > 0 {
+		accs, err = a.store.GetAccountsByIDs(ids)
+	} else {
+		accs, err = a.store.ListAccounts()
+	}
+	if err != nil {
+		return nil, err
+	}
+	var lines []string
+	var idOrder []int
+	for _, acc := range accs {
+		if strings.TrimSpace(acc.Proxy) == "" {
+			continue
+		}
+		lines = append(lines, acc.Proxy)
+		idOrder = append(idOrder, acc.ID)
+	}
+	if len(lines) == 0 {
+		return []account.AccountProxyCheckResult{}, nil
+	}
+	rawRes := account.CheckProxyLines(a.launchContext(), strings.Join(lines, "\n"))
+	out := make([]account.AccountProxyCheckResult, 0, len(rawRes))
+	for i, r := range rawRes {
+		if i >= len(idOrder) {
+			break
+		}
+		out = append(out, account.AccountProxyCheckResult{
+			AccountID: idOrder[i],
+			Canonical: r.Canonical,
+			Compact:   r.Compact,
+			Sticky:    r.Sticky,
+			Alive:     r.Alive,
+			ExitIP:    r.ExitIP,
+			LatencyMs: r.LatencyMs,
+			Error:     r.Error,
+		})
+	}
+	return out, nil
+}
+
+// RotateAccountProxies xoay session IP mới cho Proxy sticky của các tài khoản chọn,
+// lưu vào CSDL và đẩy lệnh proxy_set trực tiếp xuống các cửa sổ game đang chạy để đổi IP ngay không cần tắt tab.
+func (a *App) RotateAccountProxies(ids []int) (account.RotateProxyReport, error) {
+	if len(ids) == 0 {
+		return account.RotateProxyReport{}, errors.New("chưa chọn tài khoản nào để đổi IP Proxy")
+	}
+	accs, err := a.store.GetAccountsByIDs(ids)
+	if err != nil {
+		return account.RotateProxyReport{}, err
+	}
+	rep := account.RotateProxyReport{Total: len(accs)}
+	for _, acc := range accs {
+		oldP := strings.TrimSpace(acc.Proxy)
+		if oldP == "" {
+			rep.Skipped++
+			rep.Items = append(rep.Items, account.RotateProxyItem{
+				AccountID: acc.ID,
+				Note:      "Tài khoản chưa gán Proxy",
+			})
+			continue
+		}
+		newP, rotated, rErr := account.RotateStickyProxy(oldP)
+		if rErr != nil {
+			rep.Skipped++
+			rep.Items = append(rep.Items, account.RotateProxyItem{
+				AccountID: acc.ID,
+				OldProxy:  oldP,
+				Note:      "Proxy lỗi định dạng: " + rErr.Error(),
+			})
+			continue
+		}
+		pushed := 0
+		if rotated {
+			if err := a.store.UpdateProxyBatch([]int{acc.ID}, []string{newP}); err != nil {
+				rep.Skipped++
+				rep.Items = append(rep.Items, account.RotateProxyItem{
+					AccountID: acc.ID,
+					OldProxy:  oldP,
+					Note:      "Lưu DB thất bại: " + err.Error(),
+				})
+				continue
+			}
+			rep.Rotated++
+			if a.sock != nil {
+				pushed = a.sock.SendToAccount(acc.ID, "proxy_set "+newP)
+			}
+			if pushed > 0 {
+				rep.LivePushed += pushed
+			}
+			note := "Đã xoay session IP mới"
+			if pushed > 0 {
+				note = fmt.Sprintf("Đã xoay & đẩy đổi IP live (%d tab)", pushed)
+			}
+			rep.Items = append(rep.Items, account.RotateProxyItem{
+				AccountID:  acc.ID,
+				OldProxy:   oldP,
+				NewProxy:   newP,
+				Compact:    account.FormatCompactProxy(newP),
+				Rotated:    true,
+				LivePushed: pushed > 0,
+				Note:       note,
+			})
+		} else {
+			if a.sock != nil {
+				pushed = a.sock.SendToAccount(acc.ID, "proxy_rotate")
+			}
+			if pushed > 0 {
+				rep.LivePushed += pushed
+			}
+			rep.Skipped++
+			note := "Proxy tĩnh (không có -session-)"
+			if pushed > 0 {
+				note = fmt.Sprintf("Proxy tĩnh — đã yêu cầu nối lại (%d tab)", pushed)
+			}
+			rep.Items = append(rep.Items, account.RotateProxyItem{
+				AccountID:  acc.ID,
+				OldProxy:   oldP,
+				NewProxy:   newP,
+				Compact:    account.FormatCompactProxy(newP),
+				Rotated:    false,
+				LivePushed: pushed > 0,
+				Note:       note,
+			})
+		}
+	}
+	a.logger.Info("account", "Đổi IP Proxy: %d/%d xoay session, đẩy live %d tab", rep.Rotated, rep.Total, rep.LivePushed)
+	return rep, nil
 }
 
 // DeleteAccounts xóa các tài khoản theo danh sách ID.

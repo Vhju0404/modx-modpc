@@ -293,7 +293,6 @@ public void Start() {
     Char me = Char.GetChar();
     if (me == null || me.meDead) return;
     if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Boss)) return;
-    ((AutoCombatModule)(object)AutoCombatModule.instance).boolSetting_jrf.value = true;
     if (me.charFocus == null)
     {
         if (GameScr.ll_hpz != null)
@@ -320,6 +319,7 @@ public void Start() {
         }
     }
     if (me.charFocus == null) return;
+    ((AutoCombatModule)(object)AutoCombatModule.instance).boolSetting_jrf.value = true;
     if (me.isResetMove || me.skillStateY) return;
     GameScr npcTask = GameScr.getNpcTask();
     if (npcTask == null || npcTask.isCharging()) return;

@@ -772,7 +772,7 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
         w = 0x6c;
     }
     int x = self.X + self.W + 2;
-    a.FillRect(x, self.Y + 0x32, w, 0xb4);
+    a.FillRect(x, self.Y + 0x32, w, 0xbe);
     DrawTextBox(a, "HP:", NinjaUtil.getDate2(ch.cMaxHP), x, 0x32, w);
     DrawTextBox(a, "MP:", NinjaUtil.getDate2(ch.cMaxMP), x, 0x3c, w);
     DrawTextBox(a, "Sức Đánh:", NinjaUtil.getDate2(ch.attackPower), x, 0x46, w);
@@ -792,6 +792,8 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
     }
     DrawTextBox(a, "TNSM:", string.Concat(NinjaUtil.getDate2((long)tnsm), "%"), x, 0xaa, w);
     DrawTextBox(a, "Vàng Rơi Từ Quái:", string.Concat(NinjaUtil.getDate2((long)ch.goldDropRate), "%"), x, 0xb4, w);
+    int luckPct = AutoSkhLootFilter.ComputeLuckPercent(ch);
+    DrawTextBox(a, "May Mắn:", string.Concat(NinjaUtil.getDate2((long)luckPct), "%"), x, 0xbe, w);
     if (string.IsNullOrEmpty(ch.xuStr))
     {
         return;
@@ -806,7 +808,7 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
     {
         font = mFont.tahoma_7_white;
     }
-    int y = 0xb4;
+    int y = 0xbe;
     for (int i = 0; i < lines.Length; i++)
     {
         int xoff = 10;
@@ -2664,197 +2666,106 @@ public override void doFirePotential() {
     int statB = Char.GetChar().statPoint3;
     int statC = Char.GetChar().statPoint1;
     int statD = Char.GetChar().statPoint4;
-    Char.GetChar();
+    AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
     string infoText = null;
-    string confirmText = null;
     if (self.selected == 0)
     {
-        if (gold < (long)(Char.GetChar().statPoint2 + 1000))
+        long cost1 = (long)statA + 1000L;
+        if (gold < cost1)
         {
-            string msg = string.Concat(mResources.not_enough_potential_point1, Char.GetChar().expPercent.ToString(), mResources.not_enough_potential_point2, (Char.GetChar().statPoint2 + 1000).ToString());
-            GameCanvas.startOKDlg(msg, false);
+            GameCanvas.startOKDlg(string.Concat(mResources.not_enough_potential_point1, gold.ToString(), mResources.not_enough_potential_point2, cost1.ToString()), false);
             return;
         }
-        if ((long)statA < gold)
+        long tA = ((long)statA + 1090L) * 10L;
+        long tB = ((long)statA + 1990L) * 100L;
+        MyVector vec = new MyVector(string.Empty);
+        vec.Add(new Command(string.Concat(new string[6] { mResources.increase_upper, "\n", Char.GetChar().hpFrom1000TiemNang.ToString(), mResources.HP, "\n-", Res.FormatLong(cost1) }), handler, 9000, null));
+        if (gold >= tA)
         {
-            int t = (statA + 1090) * 20 / 2;
-            if (gold < (long)t)
-            {
-                string[] parts = new string[5];
-                parts[0] = mResources.use_potential_point_for1;
-                parts[1] = (statA + 1000).ToString();
-                parts[2] = mResources.use_potential_point_for2;
-                parts[3] = Char.GetChar().hpFrom1000TiemNang.ToString();
-                parts[4] = mResources.for_HP;
-                confirmText = string.Concat(parts);
-                goto ShowConfirmTail;
-            }
-        }
-        int tA = (statA + 1090) * 20 / 2;
-        int tB = (statA + 1990) * 200 / 2;
-        // Binary: middle range (tA<=gold<tB) shows 2 caps, top range (gold>=tB) shows 3.
-        // Middle block @0x101D1E9A, top block @0x101D2405.
-        if (gold >= tA && gold < tB)
-        {
-            MyVector vec = new MyVector(string.Empty);
-            string cap1 = string.Concat(new string[6] { mResources.increase_upper, "\n", Char.GetChar().hpFrom1000TiemNang.ToString(), mResources.HP, "\n-", Res.FormatLong((long)(statA + 1000)) });
-            vec.Add(new Command(cap1, handler, 9000, null));
-            string cap2 = string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().hpFrom1000TiemNang * 10).ToString(), mResources.HP, "\n-", Res.FormatLong((long)((statA + 1090) * 20 / 2)) });
-            vec.Add(new Command(cap2, handler, 0x232E, null));
-            AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-            string cap = statUp.coroutines[self.selected] == null ? "Cộng\nTới Mức" : "Dừng Cộng";
-            vec.Add(new Command(cap, statUp, 1, (object)self.selected));
-            GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
-            self.addSkillDetail2(self.selected);
+            vec.Add(new Command(string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().hpFrom1000TiemNang * 10).ToString(), mResources.HP, "\n-", Res.FormatLong(tA) }), handler, 0x232E, null));
         }
         if (gold >= tB)
         {
-            MyVector vec = new MyVector(string.Empty);
-            string cap1 = string.Concat(new string[6] { mResources.increase_upper, "\n", Char.GetChar().hpFrom1000TiemNang.ToString(), mResources.HP, "\n-", Res.FormatLong((long)(statA + 1000)) });
-            vec.Add(new Command(cap1, handler, 9000, null));
-            string cap2 = string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().hpFrom1000TiemNang * 10).ToString(), mResources.HP, "\n-", Res.FormatLong((long)((statA + 1090) * 20 / 2)) });
-            vec.Add(new Command(cap2, handler, 0x232E, null));
-            string cap3 = string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().hpFrom1000TiemNang * 100).ToString(), mResources.HP, "\n-", Res.FormatLong((long)((statA + 1990) * 200 / 2)) });
-            vec.Add(new Command(cap3, handler, 0x232F, null));
-            AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-            string cap = statUp.coroutines[self.selected] == null ? "Cộng\nTới Mức" : "Dừng Cộng";
-            vec.Add(new Command(cap, statUp, 1, (object)self.selected));
-            GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
-            self.addSkillDetail2(self.selected);
+            vec.Add(new Command(string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().hpFrom1000TiemNang * 100).ToString(), mResources.HP, "\n-", Res.FormatLong(tB) }), handler, 0x232F, null));
         }
+        vec.Add(new Command(statUp.GetTargetButtonCaption(self.selected), statUp, 1, (object)self.selected));
+        GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
+        self.addSkillDetail2(self.selected);
+        return;
     }
     if (self.selected == 1)
     {
-        if (Char.GetChar().expPercent < (long)(Char.GetChar().statPoint3 + 1000))
+        long cost1 = (long)statB + 1000L;
+        if (gold < cost1)
         {
-            string msg = string.Concat(mResources.not_enough_potential_point1, Char.GetChar().expPercent.ToString(), mResources.not_enough_potential_point2, (Char.GetChar().statPoint3 + 1000).ToString());
-            infoText = msg;
+            infoText = string.Concat(mResources.not_enough_potential_point1, gold.ToString(), mResources.not_enough_potential_point2, cost1.ToString());
             goto ShowInfoTail;
         }
-        if ((long)statB < gold)
+        long tA = ((long)statB + 1090L) * 10L;
+        long tB = ((long)statB + 1990L) * 100L;
+        MyVector vec = new MyVector(string.Empty);
+        vec.Add(new Command(string.Concat(new string[6] { mResources.increase_upper, "\n", Char.GetChar().mpFrom1000TiemNang.ToString(), mResources.KI, "\n-", Res.FormatLong(cost1) }), handler, 9000, null));
+        if (gold >= tA)
         {
-            int t = (statB + 1090) * 20 / 2;
-            if (gold < (long)t)
-            {
-                string[] parts = new string[5];
-                parts[0] = mResources.use_potential_point_for1;
-                parts[1] = (statB + 1000).ToString();
-                parts[2] = mResources.use_potential_point_for2;
-                parts[3] = Char.GetChar().mpFrom1000TiemNang.ToString();
-                parts[4] = mResources.for_KI;
-                confirmText = string.Concat(parts);
-                goto ShowConfirmTail;
-            }
-        }
-        int tA = (statB + 1090) * 20 / 2;
-        int tB = (statB + 1990) * 200 / 2;
-        // Binary: middle range (tA<=gold<tB) shows 2 caps, top range (gold>=tB) shows 3.
-        // Middle block @0x101D2880, top block @0x101D2E0B.
-        if (gold >= tA && gold < tB)
-        {
-            MyVector vec = new MyVector(string.Empty);
-            string cap1 = string.Concat(new string[6] { mResources.increase_upper, "\n", Char.GetChar().mpFrom1000TiemNang.ToString(), mResources.KI, "\n-", Res.FormatLong((long)(statB + 1000)) });
-            vec.Add(new Command(cap1, handler, 9000, null));
-            string cap2 = string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().mpFrom1000TiemNang * 10).ToString(), mResources.KI, "\n-", Res.FormatLong((long)((statB + 1090) * 20 / 2)) });
-            vec.Add(new Command(cap2, handler, 0x232E, null));
-            AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-            string cap = statUp.coroutines[self.selected] == null ? "Cộng\nTới Mức" : "Dừng Cộng";
-            vec.Add(new Command(cap, statUp, 1, (object)self.selected));
-            GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
-            self.addSkillDetail2(self.selected);
+            vec.Add(new Command(string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().mpFrom1000TiemNang * 10).ToString(), mResources.KI, "\n-", Res.FormatLong(tA) }), handler, 0x232E, null));
         }
         if (gold >= tB)
         {
-            MyVector vec = new MyVector(string.Empty);
-            string cap1 = string.Concat(new string[6] { mResources.increase_upper, "\n", Char.GetChar().mpFrom1000TiemNang.ToString(), mResources.KI, "\n-", Res.FormatLong((long)(statB + 1000)) });
-            vec.Add(new Command(cap1, handler, 9000, null));
-            string cap2 = string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().mpFrom1000TiemNang * 10).ToString(), mResources.KI, "\n-", Res.FormatLong((long)((statB + 1090) * 20 / 2)) });
-            vec.Add(new Command(cap2, handler, 0x232E, null));
-            string cap3 = string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().mpFrom1000TiemNang * 100).ToString(), mResources.KI, "\n-", Res.FormatLong((long)((statB + 1990) * 200 / 2)) });
-            vec.Add(new Command(cap3, handler, 0x232F, null));
-            AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-            string cap = statUp.coroutines[self.selected] == null ? "Cộng\nTới Mức" : "Dừng Cộng";
-            vec.Add(new Command(cap, statUp, 1, (object)self.selected));
-            GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
-            self.addSkillDetail2(self.selected);
+            vec.Add(new Command(string.Concat(new string[6] { mResources.increase_upper, "\n", (Char.GetChar().mpFrom1000TiemNang * 100).ToString(), mResources.KI, "\n-", Res.FormatLong(tB) }), handler, 0x232F, null));
         }
+        vec.Add(new Command(statUp.GetTargetButtonCaption(self.selected), statUp, 1, (object)self.selected));
+        GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
+        self.addSkillDetail2(self.selected);
+        return;
     }
     if (self.selected == 2)
     {
-        if (Char.GetChar().expPercent < (long)(Char.GetChar().statPoint1 * Char.GetChar().expForOneAdd))
+        long exp1 = Char.GetChar().expForOneAdd > 0 ? (long)Char.GetChar().expForOneAdd : 100L;
+        long cost1 = (long)statC * exp1;
+        if (gold < cost1)
         {
-            infoText = string.Concat(mResources.not_enough_potential_point1, Char.GetChar().expPercent.ToString(), mResources.not_enough_potential_point2, (statC * 100).ToString());
+            infoText = string.Concat(mResources.not_enough_potential_point1, gold.ToString(), mResources.not_enough_potential_point2, cost1.ToString());
             goto ShowInfoTail;
         }
-        if ((long)statC < gold)
+        long price2 = (2L * (long)statC + 9L) * 10L / 2L * exp1;
+        long price3 = (2L * (long)statC + 99L) * 100L / 2L * exp1;
+        MyVector vec = new MyVector(string.Empty);
+        vec.Add(new Command(string.Concat(new string[7] { mResources.increase_upper, "\n", Char.GetChar().damFrom1000TiemNang.ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong(cost1) }), handler, 9000, null));
+        if (gold >= price2)
         {
-            int p2 = (statC * 20 + 90) / 2 * (int)Char.GetChar().expForOneAdd;
-            if (gold < (long)p2)
-            {
-                string[] parts = new string[5];
-                parts[0] = mResources.use_potential_point_for1;
-                parts[1] = (statC + 1000).ToString();
-                parts[2] = mResources.use_potential_point_for2;
-                parts[3] = Char.GetChar().damFrom1000TiemNang.ToString();
-                parts[4] = mResources.for_hit_point;
-                confirmText = string.Concat(parts);
-                goto ShowConfirmTail;
-            }
+            vec.Add(new Command(string.Concat(new string[7] { mResources.increase_upper, "\n", (Char.GetChar().damFrom1000TiemNang * 10).ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong(price2) }), handler, 0x232E, null));
         }
-        int price2 = (statC * 20 + 90) / 2 * (int)Char.GetChar().expForOneAdd;
-        int price3 = (statC * 200 + 9900) / 2 * (int)Char.GetChar().expForOneAdd;
-        if ((long)price2 <= gold)
+        if (gold >= price3)
         {
-            if (gold < (long)price3)
-            {
-                MyVector vec = new MyVector(string.Empty);
-                string cap1 = string.Concat(new string[7] { mResources.increase_upper, "\n", Char.GetChar().damFrom1000TiemNang.ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong((long)(statC * 100)) });
-                vec.Add(new Command(cap1, handler, 9000, null));
-                string cap2 = string.Concat(new string[7] { mResources.increase_upper, "\n", (Char.GetChar().damFrom1000TiemNang * 10).ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong((long)((statC * 20 + 90) / 2 * (int)Char.GetChar().expForOneAdd)) });
-                vec.Add(new Command(cap2, handler, 0x232E, null));
-                AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-                vec.Add(new Command("Cộng\nTới Mức", statUp, 1, (object)self.selected));
-                GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
-                self.addSkillDetail2(self.selected);
-            }
+            vec.Add(new Command(string.Concat(new string[7] { mResources.increase_upper, "\n", (Char.GetChar().damFrom1000TiemNang * 100).ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong(price3) }), handler, 0x232F, null));
         }
-        if ((long)((statC * 200 + 9900) / 2 * (int)Char.GetChar().expForOneAdd) <= gold)
-        {
-            MyVector vec = new MyVector(string.Empty);
-            string cap1 = string.Concat(new string[7] { mResources.increase_upper, "\n", Char.GetChar().damFrom1000TiemNang.ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong((long)(statC * 100)) });
-            vec.Add(new Command(cap1, handler, 9000, null));
-            string cap2 = string.Concat(new string[7] { mResources.increase_upper, "\n", (Char.GetChar().damFrom1000TiemNang * 10).ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong((long)((statC * 20 + 90) / 2 * (int)Char.GetChar().expForOneAdd)) });
-            vec.Add(new Command(cap2, handler, 0x232E, null));
-            string cap3 = string.Concat(new string[7] { mResources.increase_upper, "\n", (Char.GetChar().damFrom1000TiemNang * 100).ToString(), "\n", mResources.hit_point, "\n-", Res.FormatLong((long)((statC * 200 + 9900) / 2 * (int)Char.GetChar().expForOneAdd)) });
-            vec.Add(new Command(cap3, handler, 0x232F, null));
-            AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-            string cap = statUp.coroutines[self.selected] == null ? "Cộng\nTới Mức" : "Dừng Cộng";
-            vec.Add(new Command(cap, statUp, 1, (object)self.selected));
-            GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
-            self.addSkillDetail2(self.selected);
-        }
+        vec.Add(new Command(statUp.GetTargetButtonCaption(self.selected), statUp, 1, (object)self.selected));
+        GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
+        self.addSkillDetail2(self.selected);
+        return;
     }
     if (self.selected == 3)
     {
-        if (Char.GetChar().expPercent < (long)((Char.GetChar().statPoint4 + 50) * 1000))
+        long priceA = ((long)statD + 5L) * 100000L;
+        if (gold < priceA)
         {
-            infoText = string.Concat(mResources.not_enough_potential_point1, NinjaUtil.getDate2(Char.GetChar().expPercent), mResources.not_enough_potential_point2, NinjaUtil.getDate2((long)((Char.GetChar().statPoint4 + 50) * 1000)));
+            infoText = string.Concat(mResources.not_enough_potential_point1, NinjaUtil.getDate2(gold), mResources.not_enough_potential_point2, NinjaUtil.getDate2(priceA));
             goto ShowInfoTail;
         }
         mResources.use_potential_point_for1 = mResources.increase_upper;
-        long priceA = (long)(statD * 2 + 10) / 2 * 100000;
-        long priceB = (long)((statD * 2 + 19) * 10) / 2 * 100000;
-        long priceC = (long)((statD * 2 + 109) * 100) / 2 * 100000;
+        long priceB = (2L * (long)statD + 19L) * 10L / 2L * 100000L;
+        long priceC = (2L * (long)statD + 109L) * 100L / 2L * 100000L;
         MyVector vec = new MyVector(string.Empty);
-        string cap1 = string.Concat(new string[5] { mResources.use_potential_point_for1, "\n1 ", mResources.armor, "\n", Res.FormatLong(priceA) });
-        vec.Add(new Command(cap1, handler, 9000, null));
-        string cap2 = string.Concat(new string[5] { mResources.use_potential_point_for1, "\n10 ", mResources.armor, "\n", Res.FormatLong(priceB) });
-        vec.Add(new Command(cap2, handler, 0x232E, null));
-        string cap3 = string.Concat(new string[5] { mResources.use_potential_point_for1, "\n100 ", mResources.armor, "\n", Res.FormatLong(priceC) });
-        vec.Add(new Command(cap3, handler, 0x232F, null));
-        AutoStatUpSettings statUp = (AutoStatUpSettings)(object)AutoStatUpSettings.instance;
-        string cap = statUp.coroutines[self.selected] == null ? "Cộng\nTới Mức" : "Dừng Cộng";
-        vec.Add(new Command(cap, statUp, 1, (object)self.selected));
+        vec.Add(new Command(string.Concat(new string[5] { mResources.use_potential_point_for1, "\n1 ", mResources.armor, "\n", Res.FormatLong(priceA) }), handler, 9000, null));
+        if (gold >= priceB)
+        {
+            vec.Add(new Command(string.Concat(new string[5] { mResources.use_potential_point_for1, "\n10 ", mResources.armor, "\n", Res.FormatLong(priceB) }), handler, 0x232E, null));
+        }
+        if (gold >= priceC)
+        {
+            vec.Add(new Command(string.Concat(new string[5] { mResources.use_potential_point_for1, "\n100 ", mResources.armor, "\n", Res.FormatLong(priceC) }), handler, 0x232F, null));
+        }
+        vec.Add(new Command(statUp.GetTargetButtonCaption(self.selected), statUp, 1, (object)self.selected));
         GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
         self.addSkillDetail2(self.selected);
         return;
@@ -2863,24 +2774,20 @@ public override void doFirePotential() {
     {
         int idx = Char.GetChar().statPoint5;
         long[] prices = Panel.longArray_meq;
-        if (prices.Length - 1 < idx)
-        {
-            idx = prices.Length - 1;
-        }
+        if (idx < 0) idx = 0;
+        if (prices.Length - 1 < idx) idx = prices.Length - 1;
         long price = prices[idx];
-        if (Char.GetChar().expPercent < price)
+        if (gold < price)
         {
-            infoText = string.Concat(mResources.not_enough_potential_point1, Res.FormatLong(Char.GetChar().expPercent), mResources.not_enough_potential_point2, Res.FormatLong(price));
+            infoText = string.Concat(mResources.not_enough_potential_point1, Res.FormatLong(gold), mResources.not_enough_potential_point2, Res.FormatLong(price));
             goto ShowInfoTail;
         }
-        string[] parts = new string[5];
-        parts[0] = mResources.use_potential_point_for1;
-        parts[1] = Res.formatNumber(price);
-        parts[2] = mResources.use_potential_point_for2;
-        parts[3] = Char.GetChar().criticalFrom1000Tiemnang.ToString();
-        parts[4] = mResources.for_crit;
-        confirmText = string.Concat(parts);
-        goto ShowConfirmTail;
+        MyVector vec = new MyVector(string.Empty);
+        vec.Add(new Command(string.Concat(new string[7] { mResources.increase_upper, "\n", Char.GetChar().criticalFrom1000Tiemnang.ToString(), " ", mResources.for_crit, "\n-", Res.FormatLong(price) }), handler, 9000, null));
+        vec.Add(new Command(statUp.GetTargetButtonCaption(self.selected), statUp, 1, (object)self.selected));
+        GameCanvas.menu.startAt(vec, self.X, (self.selected + 1) * self.ITEM_HEIGHT - self.cmy + self.yScroll);
+        self.addSkillDetail2(self.selected);
+        return;
     }
     else
     {
@@ -2891,12 +2798,8 @@ public override void doFirePotential() {
         Service.GetInstance().openInfoAction(0);
         return;
     }
-    return;
     ShowInfoTail:
     GameCanvas.ShowInfo(infoText);
-    return;
-    ShowConfirmTail:
-    GameCanvas.ShowConfirm(confirmText, new Command(mResources.increase_upper, handler, 9000, null), new Command(mResources.CANCEL, handler, 0xFA7, null));
     return;
 }
 

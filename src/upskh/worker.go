@@ -5,7 +5,9 @@ package upskh
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -18,6 +20,8 @@ const (
 	ItemVeRiengTu = "item 1825"
 	CmdTanSat     = "tansat_on"
 	CmdTanSatOff  = "tansat_off"
+	CmdSkhStart   = "skh_start"
+	CmdSkhStop    = "skh_stop"
 	CmdHoiSinh    = "hs"
 	MaxCycleZones = 20
 )
@@ -45,7 +49,7 @@ type StateReader interface {
 // Config chứa toàn bộ tùy chọn Auto Up SKH cho 1 phiên (sessionID = 0 nghĩa là tất cả phiên).
 type Config struct {
 	SessionID             int    `json:"sessionId"`
-	Planet                string `json:"planet"`                // "trai_dat", "namec", "xayda", "custom"
+	Planet                string `json:"planet"`                // "auto", "trai_dat", "namec", "xayda", "custom"
 	MapID                 int    `json:"mapId"`                 // Map ID cụ thể
 	UseClover             bool   `json:"useClover"`             // Dùng Cỏ 4 lá (item 1635)
 	CloverIntervalSec     int    `json:"cloverIntervalSec"`     // Mặc định 600s
@@ -56,9 +60,44 @@ type Config struct {
 	SwitchZoneIntervalSec int    `json:"switchZoneIntervalSec"` // Mặc định 60s
 	AutoRevive            bool   `json:"autoRevive"`            // Tự hồi sinh (hs)
 	ReviveIntervalSec     int    `json:"reviveIntervalSec"`     // Mặc định 10s
+
+	// Nâng cấp Auto Up SKH full engine phía Unity Client (port 1-1 từ auto-skh v2.6.1, giữ nguyên AutoTrainModule)
+	UseClientEngine      bool   `json:"useClientEngine"`
+	FarmMode             string `json:"farmMode"`     // "tdlt" | "normal" | "private_ticket"
+	ZoneStrategy         string `json:"zoneStrategy"` // "empty" | "fixed" | "stay"
+	FixedZoneID          int    `json:"fixedZoneId"`
+	MaxPlayersInZone     int    `json:"maxPlayersInZone"`
+	NoExpSwitchSec       int    `json:"noExpSwitchSec"`
+	KeepSkh              bool   `json:"keepSkh"`
+	MinStarKeep          int    `json:"minStarKeep"`
+	AutoStoreHome        bool   `json:"autoStoreHome"`
+	OnBoxFull            string `json:"onBoxFull"` // "keep_farming" | "stop_at_home"
+	AutoSellTrash        bool   `json:"autoSellTrash"`
+	SellItemIDs          string `json:"sellItemIds"`
+	AutoUseTdlt          bool   `json:"autoUseTdlt"`
+	AutoReviveHome       bool   `json:"autoReviveHome"`
+	ReviveWithGem        bool   `json:"reviveWithGem"`
+	AutoBeanHp           int    `json:"autoBeanHp"`
+	AutoBeanMp           int    `json:"autoBeanMp"`
+	AutoPurpleGrape      int    `json:"autoPurpleGrape"`
+	AutoAskClanBean      bool   `json:"autoAskClanBean"`
+	AutoBuyGoldBar       bool   `json:"autoBuyGoldBar"`
+	MinGoldForBar        int64  `json:"minGoldForBar"`
+	AutoBuyTdlt          bool   `json:"autoBuyTdlt"`
+	TdltPackID           int    `json:"tdltPackId"` // 521 | 1523 | 1524
+	TdltQty              int    `json:"tdltQty"`
+	AutoBuyClover        bool   `json:"autoBuyClover"`
+	CloverQty            int    `json:"cloverQty"`
+	AutoBuyPrivateTicket bool   `json:"autoBuyPrivateTicket"`
+	TicketQty            int    `json:"ticketQty"`
+	AutoBuyTitle         bool   `json:"autoBuyTitle"`
+	AutoBuyCharm         bool   `json:"autoBuyCharm"`
+	CharmDuration        string `json:"charmDuration"` // "1h" | "8h" | "1m"
+	MinGemKeep           int    `json:"minGemKeep"`
+	GemLockType          string `json:"gemLockType"` // "green" | "pink" | "total"
 }
 
-// DefaultConfig trả về cấu hình chuẩn Auto Up SKH v2.0.0.
+// DefaultConfig trả về cấu hình chuẩn Auto Up SKH (mọi cờ mua shop/ngọc mặc định TẮT).
 func DefaultConfig(sessionID int) Config {
 	return Config{
 		SessionID:             sessionID,
@@ -73,7 +112,136 @@ func DefaultConfig(sessionID int) Config {
 		SwitchZoneIntervalSec: 60,
 		AutoRevive:            true,
 		ReviveIntervalSec:     10,
+		UseClientEngine:       false,
+		FarmMode:              "tdlt",
+		ZoneStrategy:          "empty",
+		FixedZoneID:           0,
+		MaxPlayersInZone:      2,
+		NoExpSwitchSec:        45,
+		KeepSkh:               true,
+		MinStarKeep:           3,
+		AutoStoreHome:         true,
+		OnBoxFull:             "keep_farming",
+		AutoSellTrash:         true,
+		AutoUseTdlt:           true,
+		AutoReviveHome:        true,
+		ReviveWithGem:         false,
+		AutoBeanHp:            35,
+		AutoBeanMp:            25,
+		AutoPurpleGrape:       20,
+		AutoAskClanBean:       false,
+		AutoBuyGoldBar:        false,
+		MinGoldForBar:         550000000,
+		AutoBuyTdlt:           false,
+		TdltPackID:            1524,
+		TdltQty:               1,
+		AutoBuyClover:         false,
+		CloverQty:             1,
+		AutoBuyPrivateTicket:  false,
+		TicketQty:             1,
+		AutoBuyTitle:          false,
+		AutoBuyCharm:          false,
+		CharmDuration:         "1h",
+		MinGemKeep:            100,
+		GemLockType:           "green",
 	}
+}
+
+func b01(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
+}
+
+// EncodeClientWireBase64 mã hóa Config thành chuỗi Base64 k=v;... khớp 1-1 AutoSkhProfile.FromBase64Wire trong C#.
+func EncodeClientWireBase64(cfg Config) string {
+	mode := strings.TrimSpace(cfg.FarmMode)
+	if mode == "" {
+		if cfg.UsePrivateTicket {
+			mode = "private_ticket"
+		} else {
+			mode = "tdlt"
+		}
+	}
+	planet := strings.TrimSpace(cfg.Planet)
+	if planet == "" {
+		planet = "auto"
+	}
+	zstrat := strings.TrimSpace(cfg.ZoneStrategy)
+	if zstrat == "" {
+		if cfg.AutoSwitchZone {
+			zstrat = "empty"
+		} else {
+			zstrat = "stay"
+		}
+	}
+	boxFull := cfg.OnBoxFull
+	if boxFull != "stop_at_home" {
+		boxFull = "keep_farming"
+	}
+	charmDur := cfg.CharmDuration
+	if charmDur != "8h" && charmDur != "1m" {
+		charmDur = "1h"
+	}
+	gemLock := cfg.GemLockType
+	if gemLock != "pink" && gemLock != "total" {
+		gemLock = "green"
+	}
+	tdltPack := cfg.TdltPackID
+	if tdltPack != 521 && tdltPack != 1523 && tdltPack != 1524 {
+		tdltPack = 1524
+	}
+	minBar := cfg.MinGoldForBar
+	if minBar < 500000000 {
+		minBar = 550000000
+	}
+	parts := []string{
+		"mode=" + mode,
+		"planet=" + planet,
+		fmt.Sprintf("map=%d", cfg.MapID),
+		"zstrat=" + zstrat,
+		fmt.Sprintf("fzone=%d", cfg.FixedZoneID),
+		fmt.Sprintf("maxp=%d", cfg.MaxPlayersInZone),
+		fmt.Sprintf("noexp=%d", cfg.NoExpSwitchSec),
+		"kskh=" + b01(cfg.KeepSkh),
+		fmt.Sprintf("mstar=%d", cfg.MinStarKeep),
+		"store=" + b01(cfg.AutoStoreHome),
+		"boxfull=" + boxFull,
+		"sell=" + b01(cfg.AutoSellTrash),
+		"sell_ids=" + strings.ReplaceAll(strings.TrimSpace(cfg.SellItemIDs), ";", ","),
+		"atk=" + b01(cfg.AutoAttack),
+		"clover=" + b01(cfg.UseClover),
+		"tdlt=" + b01(cfg.AutoUseTdlt),
+		"rev_home=" + b01(cfg.AutoReviveHome),
+		"rev_gem=" + b01(cfg.ReviveWithGem),
+		fmt.Sprintf("bean_hp=%d", cfg.AutoBeanHp),
+		fmt.Sprintf("bean_mp=%d", cfg.AutoBeanMp),
+		fmt.Sprintf("grape=%d", cfg.AutoPurpleGrape),
+		"clan_bean=" + b01(cfg.AutoAskClanBean),
+		"buy_bar=" + b01(cfg.AutoBuyGoldBar),
+		fmt.Sprintf("bar_gold=%d", minBar),
+		"buy_tdlt=" + b01(cfg.AutoBuyTdlt),
+		fmt.Sprintf("tdlt_pack=%d", tdltPack),
+		fmt.Sprintf("tdlt_qty=%d", maxInt(cfg.TdltQty, 1)),
+		"buy_clover=" + b01(cfg.AutoBuyClover),
+		fmt.Sprintf("clover_qty=%d", maxInt(cfg.CloverQty, 1)),
+		"buy_ticket=" + b01(cfg.AutoBuyPrivateTicket),
+		fmt.Sprintf("ticket_qty=%d", maxInt(cfg.TicketQty, 1)),
+		"buy_title=" + b01(cfg.AutoBuyTitle),
+		"buy_charm=" + b01(cfg.AutoBuyCharm),
+		"charm_dur=" + charmDur,
+		fmt.Sprintf("min_gem=%d", cfg.MinGemKeep),
+		"gem_lock=" + gemLock,
+	}
+	return base64.StdEncoding.EncodeToString([]byte(strings.Join(parts, ";")))
+}
+
+func maxInt(v, floor int) int {
+	if v < floor {
+		return floor
+	}
+	return v
 }
 
 // ResolveMapID suy ra Map ID chính xác từ lựa chọn hành tinh hoặc Map ID tùy chỉnh.
@@ -138,11 +306,114 @@ type sessionTrack struct {
 func runWorker(ctx context.Context, cfg Config, sender CommandSender, reader StateReader, timings workerTimings, onStop func()) {
 	defer onStop()
 
+	if cfg.UseClientEngine {
+		runClientSkhWorker(ctx, cfg, sender, reader, timings)
+		return
+	}
 	if reader == nil {
 		runLegacyWorker(ctx, cfg, sender, timings)
 		return
 	}
 	runStateDrivenWorker(ctx, cfg, sender, reader, timings)
+}
+
+// runClientSkhWorker đẩy profile AutoSkhProfile đầy đủ xuống Unity Client (AutoSkhModule)
+// và giữ đồng bộ nếu có tab mới kết nối khi SessionID == 0.
+func runClientSkhWorker(ctx context.Context, cfg Config, sender CommandSender, reader StateReader, timings workerTimings) {
+	wire := EncodeClientWireBase64(cfg)
+	cfgCmd := "skh_cfg " + wire
+	pushed := make(map[int]bool)
+
+	pushSession := func(sid int) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		if err := sender.SendTo(sid, cfgCmd); err != nil {
+			return false
+		}
+		if !sleepCtx(ctx, timings.stepDelay) {
+			return false
+		}
+		if err := sender.SendTo(sid, CmdSkhStart); err != nil {
+			return false
+		}
+		pushed[sid] = true
+		return true
+	}
+
+	if cfg.SessionID > 0 {
+		if !pushSession(cfg.SessionID) {
+			return
+		}
+	} else if reader == nil {
+		if !pushSession(0) {
+			return
+		}
+	}
+
+	tickUnit := timings.tickUnit
+	if tickUnit <= 0 {
+		tickUnit = time.Second
+	}
+	ticker := time.NewTicker(tickUnit)
+	defer ticker.Stop()
+	var zeroSince time.Time
+
+	syncAll := func(now time.Time) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		if reader == nil {
+			return true
+		}
+		if cfg.SessionID == 0 {
+			if reader.SessionCount() == 0 {
+				if zeroSince.IsZero() {
+					zeroSince = now
+				} else if now.Sub(zeroSince) >= timings.zeroSessionGrace {
+					return false
+				}
+				return true
+			}
+			zeroSince = time.Time{}
+		}
+		states := reader.SessionStates()
+		alive := make(map[int]bool, len(states))
+		for _, s := range states {
+			alive[s.ID] = true
+			if cfg.SessionID > 0 && s.ID != cfg.SessionID {
+				continue
+			}
+			if !pushed[s.ID] {
+				if !pushSession(s.ID) && cfg.SessionID > 0 {
+					return false
+				}
+			}
+		}
+		for id := range pushed {
+			if id > 0 && !alive[id] {
+				delete(pushed, id)
+				if cfg.SessionID > 0 && id == cfg.SessionID {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
+	if !syncAll(time.Now()) {
+		return
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			if !syncAll(now) {
+				return
+			}
+		}
+	}
 }
 
 func runLegacyWorker(ctx context.Context, cfg Config, sender CommandSender, timings workerTimings) {

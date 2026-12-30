@@ -55,6 +55,59 @@ internal void InvokeCommand5() {
     try {
     Item tailItem = null;
     uint tailIdx = 0u;
+    if (commandText.StartsWith("skh_cfg "))
+    {
+        string b64 = commandText.Substring(8).Trim();
+        AutoSkhModule.instance.ApplyProfile(AutoSkhProfile.FromBase64Wire(b64));
+        return;
+    }
+    if (commandText.Equals("skh_start"))
+    {
+        AutoSkhModule.instance.Start(null);
+        return;
+    }
+    if (commandText.Equals("skh_stop"))
+    {
+        AutoSkhModule.instance.Stop(true);
+        return;
+    }
+    if (commandText.StartsWith("proxy_set "))
+    {
+        string rawProxy = commandText.Substring(10).Trim();
+        string msg;
+        if (ProxyTunnelHelper.ApplyLiveProxy(owner, rawProxy, out msg))
+        {
+            if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+            try { Socks5Session.closeSession(); } catch { }
+            try { Session_ME2.GetInstance().close(); } catch { }
+        }
+        else if (GameScr.ds_hvx != null)
+        {
+            GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+        }
+        return;
+    }
+    if (commandText.Equals("proxy_rotate"))
+    {
+        if (owner.jw_joj != null && owner.jw_joj.isValid)
+        {
+            ProxyInfo next;
+            if (ProxyTunnelHelper.TryRotateStickyProxy(owner.jw_joj, out next))
+            {
+                string msg;
+                ProxyTunnelHelper.ApplyLiveProxy(owner, ProxyTunnelHelper.BuildCanonical(next), out msg);
+                if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã xoay session IP mới, đang kết nối lại...", 0);
+            }
+            else
+            {
+                ProxyTunnelHelper.TriggerExitIpProbe(owner.jw_joj, true);
+                if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đang kết nối lại Proxy để làm mới IP...", 0);
+            }
+            try { Socks5Session.closeSession(); } catch { }
+            try { Session_ME2.GetInstance().close(); } catch { }
+        }
+        return;
+    }
     if (commandText.StartsWith("azone"))
     {
         ZoneChangeClosure closure = new ZoneChangeClosure();

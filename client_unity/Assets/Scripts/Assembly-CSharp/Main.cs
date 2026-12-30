@@ -66,13 +66,26 @@ private void Start() {
     }
     else
     {
-        Main.IMEI = "Data\\Rms";
+        string exeRoot = null;
+        try
+        {
+            string dp = Application.dataPath;
+            if (!string.IsNullOrEmpty(dp))
+            {
+                DirectoryInfo parent = Directory.GetParent(dp);
+                if (parent != null) exeRoot = parent.FullName;
+            }
+        }
+        catch { }
+        if (string.IsNullOrEmpty(exeRoot)) exeRoot = AppDomain.CurrentDomain.BaseDirectory;
+        Main.IMEI = !string.IsNullOrEmpty(exeRoot) ? Path.Combine(exeRoot, "Data\\Rms") : "Data\\Rms";
     }
     Main.isResBase = StorageUtil.ReadInt("ui_default") == 1;
+    GlassUiTheme.WarmUpResources();
     FpsSettingsModule.instance.RefreshOptions();
     ((GraphicsSettingsModule)(object)GraphicsSettingsModule.instance).SaveAndApply();
-    Main.isPC = true;
-    if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer)
+    Main.isPC = (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer);
+    if (Main.isPC)
     {
         Time.timeScale = 2.5f;
         Main.started = true;
@@ -103,9 +116,21 @@ private void Start() {
         Screen.SetResolution(width, height, false);
         return;
     }
+    Main.started = true;
+    Main.typeClient = (Application.platform == RuntimePlatform.Android) ? 2 : 5;
+    mSystem.clientType = Main.typeClient;
+    Input.simulateMouseWithTouches = true;
+    // Tắt stacktrace & spam log Warning/Log trên Android để giữ 60 FPS mượt mà trong OnGUI
+    Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+    Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
+    UnityEngine.Debug.unityLogger.filterLogType = LogType.Error;
     Time.timeScale = 2f;
-    Screen.orientation = (ScreenOrientation)3;
-    Screen.sleepTimeout = -1;
+    Screen.autorotateToPortrait = false;
+    Screen.autorotateToPortraitUpsideDown = false;
+    Screen.autorotateToLandscapeLeft = true;
+    Screen.autorotateToLandscapeRight = true;
+    Screen.orientation = ScreenOrientation.LandscapeLeft;
+    Screen.sleepTimeout = SleepTimeout.NeverSleep;
 }
 
 // RVA: 0x1EF410 Offset: 0x1EE010 VA: 0x101EF410
@@ -113,6 +138,7 @@ private void Start() {
 // agrees. src-2022 misnamed it SetInit, so Unity never called it and fps
 // stayed 0. Rename only -- body untouched, binary governs.
 private void Update() {
+    GlassIconAtlas.PrewarmTexturesImmediate(4);
     frameCount = frameCount + 1;
     deltaTime = deltaTime + Time.unscaledDeltaTime;
     if (fpsInterval <= deltaTime)
@@ -145,12 +171,16 @@ private void OnHideUnity(bool a) {
 private void OnGUI() {
     if (9 < fixedTick)
     {
+        Event current = Event.current;
+        if (!Main.isPC && current != null && current.type == EventType.Layout)
+        {
+            return;
+        }
         checkInput();
         MainThreadDispatcher.instance.Update();
         Socks5Session.SendLoop();
         Session_ME2.processReceivedMessages();
-        Event current = Event.current;
-        if (current.type.Equals(EventType.Repaint) && updateTick >= paintTick)
+        if (current != null && current.type.Equals(EventType.Repaint) && updateTick >= paintTick)
         {
             try
             {
@@ -180,10 +210,15 @@ public void setsizeChange() {
         }
         isRun = true;
         ScreenScaler.ApplyScale();
-        Main.isPC = true;
+        Main.isPC = (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer);
         if (Main.isPC)
         {
             Main.typeClient = 4;
+        }
+        else
+        {
+            Main.typeClient = (Application.platform == RuntimePlatform.Android) ? 2 : 5;
+            mSystem.clientType = Main.typeClient;
         }
         Main.g = new mGraphics();
         Main.midlet = new ServerConfig();
@@ -268,12 +303,18 @@ private void checkInput() {
     }
     if (Event.current != null && Event.current.type == EventType.KeyDown)
     {
+        if (TField.instance != null && TField.instance.isFocused && TField.instance.HandleUnityKeyDown(Event.current))
+        {
+            Event.current.Use();
+            return;
+        }
         if (Event.current.keyCode == KeyCode.Escape)
         {
             if (GameCanvas.currentDialog != null && GameCanvas.currentDialog.center != null && GameCanvas.currentDialog.center.idAction == 0x22b2) { GameCanvas.CloseMenu(); return; }
             if (DialogWindow.instance != null && DialogWindow.instance.isShown) { DialogWindow.instance.Close(); return; }
             if (GameCanvas.menu != null && GameCanvas.menu.showMenu) { GameCanvas.menu.showMenu = false; return; }
             if (GlassAutoMenu.instance != null && GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Close(); return; }
+            if (!Main.isPC && GameCanvas.panel != null && GameCanvas.panel.isShow) { GameCanvas.panel.closePanel(); return; }
         }
         else if (Event.current.keyCode == KeyCode.Insert)
         {
@@ -396,7 +437,10 @@ private void OnApplicationPause(bool paused) {
 public static void exit() {
   if (Main.main != null) {
     Main.main.OnApplicationQuit();
-  } else if (Main.isPC) {
+    if (!Main.isPC) {
+      Application.Quit();
+    }
+  } else {
     Application.Quit();
   }
   return;

@@ -78,6 +78,7 @@ public void HandleSystemMessage(string a, int b) {
     if (a == null) {
         return;
     }
+    MaintenanceGuard.OnServerNotice(a);
     if (a.Contains("Hệ thống sẽ bảo trì sau")) {
         if (AutoCloseModule.instance != null) {
             AutoCloseModule.instance.anyItemMode = true;

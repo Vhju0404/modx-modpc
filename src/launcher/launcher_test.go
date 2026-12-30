@@ -85,6 +85,42 @@ func TestBuildLaunchArgsNoProxyMode(t *testing.T) {
 	}
 }
 
+func TestBuildLaunchArgsGuestUserEmptyPassword(t *testing.T) {
+	encEmpty, err := crypto.EncryptPassword("")
+	if err != nil {
+		t.Fatalf("EncryptPassword(\"\") lỗi: %v", err)
+	}
+	acc := storage.Account{
+		ID:       9,
+		Username: "User1000000010",
+		Password: encEmpty,
+		Server:   22,
+	}
+	args, err := BuildLaunchArgs(acc, storage.DefaultSettings())
+	if err != nil {
+		t.Fatalf("BuildLaunchArgs cho User ảo lỗi: %v", err)
+	}
+	gotUser, err := crypto.DecodeUTF8Hex(args[9])
+	if err != nil || gotUser != "9|User1000000010||22" {
+		t.Fatalf("user payload cho User ảo sai: got=%q err=%v", gotUser, err)
+	}
+
+	// Hỗ trợ cả DB app.data cũ lưu password="" thô cho tài khoản User ảo.
+	legacyGuest := storage.Account{ID: 10, Username: "User1000000010", Password: "", Server: 22}
+	legacyArgs, err := BuildLaunchArgs(legacyGuest, storage.DefaultSettings())
+	if err != nil {
+		t.Fatalf("BuildLaunchArgs cho User ảo DB cũ (password rỗng thô) lỗi: %v", err)
+	}
+	gotLegacy, err := crypto.DecodeUTF8Hex(legacyArgs[9])
+	if err != nil || gotLegacy != "10|User1000000010||22" {
+		t.Fatalf("user payload cho User ảo DB cũ sai: got=%q err=%v", gotLegacy, err)
+	}
+	// Tài khoản thường bị password="" thô vẫn phải báo lỗi giải mã.
+	if _, err := BuildLaunchArgs(storage.Account{ID: 11, Username: "a@b.com", Password: "", Server: 1}, storage.DefaultSettings()); err == nil {
+		t.Fatal("tài khoản thường với mật khẩu thô rỗng vẫn phải bị từ chối")
+	}
+}
+
 func TestBuildLaunchArgsNormalizesProxySchemeAndRejectsPipe(t *testing.T) {
 	encPass, err := crypto.EncryptPassword("OkPass123")
 	if err != nil {
@@ -116,6 +152,28 @@ func TestBuildLaunchArgsNormalizesProxySchemeAndRejectsPipe(t *testing.T) {
 	gotGlobal, _ := crypto.DecodeUTF8Hex(args2[10])
 	if gotGlobal != "socks5:10.9.9.9:1080:GlobalU:GlobalP" {
 		t.Fatalf("proxy chung chưa hạ chữ thường scheme: got=%q", gotGlobal)
+	}
+
+	// Hỗ trợ chuẩn hóa trực tiếp định dạng URL socks5://user:pass@host:port ở cả proxy riêng lẫn proxy chung.
+	cfg.ProxyClient = "0"
+	urlAcc := acc
+	urlAcc.Proxy = "socks5://u-vn-session-1:pass99@lite.proxy.example:9696"
+	args3, err := BuildLaunchArgs(urlAcc, cfg)
+	if err != nil {
+		t.Fatalf("BuildLaunchArgs proxy URL lỗi: %v", err)
+	}
+	gotUrlProxy, _ := crypto.DecodeUTF8Hex(args3[10])
+	if gotUrlProxy != "socks5:lite.proxy.example:9696:u-vn-session-1:pass99" {
+		t.Fatalf("proxy URL chưa chuẩn hóa đúng: got=%q", gotUrlProxy)
+	}
+	cfg.ProxyClient = "socks5://global-u:global-p@lite.proxy.example:9696"
+	args4, err := BuildLaunchArgs(acc, cfg)
+	if err != nil {
+		t.Fatalf("BuildLaunchArgs proxy chung URL lỗi: %v", err)
+	}
+	gotGlobalUrl, _ := crypto.DecodeUTF8Hex(args4[10])
+	if gotGlobalUrl != "socks5:lite.proxy.example:9696:global-u:global-p" {
+		t.Fatalf("proxy chung URL chưa chuẩn hóa đúng: got=%q", gotGlobalUrl)
 	}
 
 	badUser := acc

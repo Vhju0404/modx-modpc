@@ -11,12 +11,17 @@ public class AutoStatUpSettings : ModuleBase, ICommandHandler, ITextListener
 public static AutoStatUpSettings instance;
 public static string storageKey;
 public static string globalStorageKey;
+public static string legacyGlobalStorageKey;
 public static string[] statPromptLabels;
 public Coroutine[] coroutines;
 public StringHolder statListHolder;
 public List<StatAllocationEntry> allocations;
 public BoolHolder autoStatUpEnabled;
 public TField statListInput;
+private int pendingStatIdx = -1;
+private int pendingPrevStat;
+private long pendingPrevTn;
+private long pendingSentMs;
 
 // Methods
 
@@ -34,131 +39,69 @@ public string buildStatText() {
 }
 
 public sbyte[] SaveSettings() {
-    DataOutputStream writer = new DataOutputStream();
-    foreach (StatAllocationEntry entry in allocations)
-    {
-        writer.WriteInt(entry.amount);
-        writer.WriteInt3(entry.statType);
-    }
-    return writer.ToBytes();
+    return StatUpMathHelper.SerializeSettings(autoStatUpEnabled.value, allocations);
 }
 
 public void ParseStatList(string rawList) {
-    allocations.Clear();
-    if (string.IsNullOrEmpty(rawList))
+    if (!StatUpMathHelper.ParseStatListEntries(rawList, allocations))
     {
-        statListHolder.value = string.Empty;
-        return;
-    }
-    string[] parts = rawList.Split('-');
-    for (int i = 0; i < parts.Length; i++)
-    {
-        string part = parts[i];
-        if (part.EndsWith("hp"))
-        {
-            allocations.Add(new StatAllocationEntry(0, int.Parse(part.Substring(0, part.Length - 2))));
-        }
-        else if (part.EndsWith("mp"))
-        {
-            allocations.Add(new StatAllocationEntry(1, int.Parse(part.Substring(0, part.Length - 2))));
-        }
-        else if (part.EndsWith("sd"))
-        {
-            allocations.Add(new StatAllocationEntry(2, int.Parse(part.Substring(0, part.Length - 2))));
-        }
-        else if (part.EndsWith("def"))
-        {
-            allocations.Add(new StatAllocationEntry(3, int.Parse(part.Substring(0, part.Length - 3))));
-        }
+        throw new FormatException("Invalid stat list");
     }
     statListHolder.value = buildStatText();
 }
 
-public int calcAvailableDamagePoints() {
+public int GetCurrentStatValue(Char me, int statIndex) {
+    if (me == null) return 0;
+    switch (statIndex)
+    {
+        case 0: return me.statPoint2;
+        case 1: return me.statPoint3;
+        case 2: return me.statPoint1;
+        case 3: return me.statPoint4;
+        case 4: return me.statPoint5;
+        default: return 0;
+    }
+}
+
+public int CalcAvailablePoints(int statIndex) {
     Char me = Char.GetChar();
     if (me == null) return 0;
-    long value = me.expPercent;
-    int stat = me.statPoint1;
-    long limit1 = (long)(stat * 2 + 9) * 10 / 2 * me.expForOneAdd;
-    long limit2 = (long)(stat * 2 + 99) * 100 / 2 * me.expForOneAdd;
-    int highValue = (int)(value >> 32);
-    int highStat = stat >> 31;
-    int highLimit2 = (int)(limit2 >> 32);
-    if (highValue < highStat || (highValue <= highStat && (uint)value <= (uint)stat))
+    return StatUpMathHelper.CalcAvailableBatch(
+        statIndex,
+        me.expPercent,
+        GetCurrentStatValue(me, statIndex),
+        me.expForOneAdd,
+        Panel.longArray_meq);
+}
+
+public int calcAvailableHpPoints() { return CalcAvailablePoints(0); }
+public int calcAvailableMpPoints() { return CalcAvailablePoints(1); }
+public int calcAvailableDamagePoints() { return CalcAvailablePoints(2); }
+public int calcAvailableDefensePoints() { return CalcAvailablePoints(3); }
+public int calcAvailableCritPoints() { return CalcAvailablePoints(4); }
+
+public string GetTargetButtonCaption(int statIndex) {
+    if (statIndex >= 0 && statIndex < coroutines.Length && coroutines[statIndex] != null)
     {
-        if (value < limit1)
-        {
-            if (highLimit2 < highValue)
-            {
-                return 100;
-            }
-            if (highLimit2 <= highValue && (uint)limit2 <= (uint)value)
-            {
-                return 100;
-            }
-            return 0;
-        }
+        return "Dừng Cộng";
     }
-    else if (value < limit1)
-    {
-        return 1;
-    }
-    if (value < limit2)
-    {
-        return 10;
-    }
-    return 100;
+    return "Cộng\nTới Mức";
 }
 
 public void AddAllocation(int statIndex, int targetValue) {
     Char me = Char.GetChar();
-    if (me == null)
+    if (me == null || statIndex < 0 || statIndex >= coroutines.Length || Main.main == null)
     {
         return;
     }
-    if (statIndex == 0)
+    int cur = GetCurrentStatValue(me, statIndex);
+    if (targetValue <= cur)
     {
-        if (targetValue <= me.statPoint2)
+        if (GameScr.ds_hvx != null)
         {
-            return;
+            GameScr.ds_hvx.HandleSystemMessage(
+                string.Concat(StatUpMathHelper.GetStatDisplayName(statIndex), " Đã Đạt Mức ", targetValue.ToString("N0"), "!"), 0);
         }
-    }
-    else if (statIndex == 1)
-    {
-        if (targetValue <= me.statPoint3)
-        {
-            return;
-        }
-    }
-    else if (statIndex == 2)
-    {
-        if (targetValue <= me.statPoint1)
-        {
-            return;
-        }
-    }
-    else if (statIndex == 3)
-    {
-        if (targetValue <= me.statPoint4)
-        {
-            return;
-        }
-    }
-    else if (statIndex == 4)
-    {
-        if (targetValue <= me.statPoint5)
-        {
-            return;
-        }
-        Service service = Service.GetInstance();
-        if (service != null)
-        {
-            service.sendUpPotential(4, targetValue - me.statPoint5);
-        }
-        return;
-    }
-    if (statIndex < 0 || statIndex >= coroutines.Length || Main.main == null)
-    {
         return;
     }
     if (coroutines[statIndex] != null)
@@ -166,29 +109,65 @@ public void AddAllocation(int statIndex, int targetValue) {
         Main.main.StopCoroutine(coroutines[statIndex]);
         coroutines[statIndex] = null;
     }
+    if (GameScr.ds_hvx != null)
+    {
+        GameScr.ds_hvx.HandleSystemMessage(
+            string.Concat("Đang Cộng ", StatUpMathHelper.GetStatDisplayName(statIndex), " Tới ", targetValue.ToString("N0"), "..."), 0);
+    }
     coroutines[statIndex] = Main.main.StartCoroutine(UpgradeRoutine(statIndex, targetValue));
+}
+
+public void SyncAutoTimer() {
+    if (!autoStatUpEnabled.value)
+    {
+        DelayTimerManager.instance.RemoveTimer(AutoStatUpSettings.storageKey);
+        pendingStatIdx = -1;
+        return;
+    }
+    if (allocations.Count < 1)
+    {
+        autoStatUpEnabled.value = false;
+        DelayTimerManager.instance.RemoveTimer(AutoStatUpSettings.storageKey);
+        pendingStatIdx = -1;
+        return;
+    }
+    pendingStatIdx = -1;
+    DelayTimerManager.instance.ScheduleTimer(AutoStatUpSettings.storageKey, 120f, new Action(allocateStats));
+}
+
+private void CommitStatInputForSave() {
+    if (statListInput == null)
+    {
+        return;
+    }
+    List<StatAllocationEntry> parsed = new List<StatAllocationEntry>();
+    if (StatUpMathHelper.ParseStatListEntries(statListInput.text, parsed))
+    {
+        allocations.Clear();
+        allocations.AddRange(parsed);
+        statListHolder.value = buildStatText();
+    }
 }
 
 public void perform(int actionId, object payload) {
     switch (actionId)
     {
         case 1:
-            if (payload == null) break;
-            uint index = (uint)payload;
+        {
+            int index;
+            if (!StatUpMathHelper.TryExtractStatIndex(payload, out index)) break;
             if (index >= coroutines.Length) break;
             if (coroutines[index] == null)
             {
                 AutoController controller = AutoController.instance;
-                string titleText = AutoStatUpSettings.statPromptLabels[0];
-                string hintText = AutoStatUpSettings.statPromptLabels[1];
-                int numericType = TField.TYPE_NUMERIC;
+                if (controller == null || controller.bh_jon == null) break;
                 ChatTextField chatBox = controller.bh_jon;
-                chatBox.strChat = titleText;
-                chatBox.tfChat.hintText = hintText;
-                chatBox.tfChat.keyPressedAny(numericType);
+                chatBox.strChat = AutoStatUpSettings.statPromptLabels[0];
+                chatBox.tfChat.hintText = StatUpMathHelper.GetPromptHint(index);
+                chatBox.tfChat.keyPressedAny(TField.TYPE_NUMERIC);
                 chatBox.left.caption = mResources.OK;
                 chatBox.right.caption = mResources.CLOSE;
-                chatBox.object_gbg = payload;
+                chatBox.object_gbg = index;
                 chatBox.startChat2(this, string.Empty);
             }
             else
@@ -198,26 +177,35 @@ public void perform(int actionId, object payload) {
                     Main.main.StopCoroutine(coroutines[index]);
                 }
                 coroutines[index] = null;
+                if (GameScr.ds_hvx != null)
+                {
+                    GameScr.ds_hvx.HandleSystemMessage("Đã Dừng Cộng " + StatUpMathHelper.GetStatDisplayName(index) + "!", 0);
+                }
             }
             break;
+        }
         case 2:
-            if (!autoStatUpEnabled.value)
+            if (autoStatUpEnabled.value && allocations.Count < 1)
             {
-                DelayTimerManager.instance.RemoveTimer(AutoStatUpSettings.storageKey);
-                return;
+                CommitStatInputForSave();
             }
-            if (allocations.Count < 1)
+            if (autoStatUpEnabled.value && allocations.Count < 1)
             {
                 autoStatUpEnabled.value = false;
-                GameScr.ds_hvx.HandleSystemMessage("Danh Sách Chỉ Số Cần Cộng Đang Trống!", 0);
+                DelayTimerManager.instance.RemoveTimer(AutoStatUpSettings.storageKey);
+                if (GameScr.ds_hvx != null)
+                {
+                    GameScr.ds_hvx.HandleSystemMessage("Danh Sách Chỉ Số Cần Cộng Đang Trống!", 0);
+                }
                 return;
             }
-            DelayTimerManager.instance.ScheduleTimer(AutoStatUpSettings.storageKey, 100f, new Action(allocateStats));
+            SyncAutoTimer();
             return;
         case 3:
             try
             {
-                SubmitIconButton field = (SubmitIconButton)payload;
+                SubmitIconButton field = payload as SubmitIconButton;
+                if (field == null) break;
                 field.setFocused(false);
                 ParseStatList(field.text);
                 GameCanvas.ShowInfo("Chỉ Số Auto:\n" + buildStatText());
@@ -228,65 +216,48 @@ public void perform(int actionId, object payload) {
                 allocations.Clear();
                 statListHolder.value = string.Empty;
                 statListInput.SetText(string.Empty);
-                GameScr.ds_hvx.HandleSystemMessage("Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!", 0);
+                if (GameScr.ds_hvx != null)
+                {
+                    GameScr.ds_hvx.HandleSystemMessage("Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!", 0);
+                }
             }
             break;
         case 4:
+            CommitStatInputForSave();
             StorageUtil.WriteSBytes(BuildStatListText(), SaveSettings());
+            if (GameScr.ds_hvx != null)
+            {
+                GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Auto Cộng Chỉ Số Cho Tài Khoản!", 0);
+            }
             break;
         case 5:
+            CommitStatInputForSave();
             StorageUtil.WriteSBytes(AutoStatUpSettings.globalStorageKey, SaveSettings());
+            if (GameScr.ds_hvx != null)
+            {
+                GameScr.ds_hvx.HandleSystemMessage("Đã Lưu Auto Cộng Chỉ Số Cho Toàn Bộ!", 0);
+            }
             break;
         case 6:
+        {
             StorageUtil.SaveText(BuildStatListText());
             sbyte[] data = StorageUtil.ReadSBytes(AutoStatUpSettings.globalStorageKey);
+            if (data == null)
+            {
+                data = StorageUtil.ReadSBytes(AutoStatUpSettings.legacyGlobalStorageKey);
+            }
             if (data != null)
             {
                 LoadSettings(data);
                 UpdTouch_NewUI();
             }
             break;
-    }
-}
-
-public int calcAvailableMpPoints() {
-    Char me = Char.GetChar();
-    if (me == null) return 0;
-    long value = me.expPercent;
-    int stat = me.statPoint3;
-    long limit1 = (long)(stat * 2 + 0x884) * 10 / 2;
-    long limit2 = (long)(stat * 2 + 0xF8C) * 100 / 2;
-    int highValue = (int)(value >> 32);
-    int highStat = stat >> 31;
-    int highLimit2 = (int)(limit2 >> 32);
-    if (highValue < highStat || (highValue <= highStat && (uint)value <= (uint)stat))
-    {
-        if (value < limit1)
-        {
-            if (highLimit2 < highValue)
-            {
-                return 100;
-            }
-            if (highLimit2 <= highValue && (uint)limit2 <= (uint)value)
-            {
-                return 100;
-            }
-            return 0;
         }
     }
-    else if (value < limit1)
-    {
-        return 1;
-    }
-    if (value < limit2)
-    {
-        return 10;
-    }
-    return 100;
 }
 
 public AutoStatUpSettings() {
-    coroutines = new Coroutine[4];
+    coroutines = new Coroutine[5];
     statListHolder = new StringHolder("20sd-200hp-120mp-500sd-1def");
     allocations = new List<StatAllocationEntry>();
     autoStatUpEnabled = new BoolHolder();
@@ -304,78 +275,56 @@ public void stopAutoCrackBall() {
 }
 
 public void onChatFromMe(string text, string to) {
-    ChatTextField chatBox = AutoController.instance.bh_jon;
-    TField field = chatBox.tfChat;
-    if (field.text == null || field.text.Equals(string.Empty))
+    ChatTextField chatBox = AutoController.instance != null ? AutoController.instance.bh_jon : null;
+    if (chatBox == null || chatBox.tfChat == null)
+    {
+        return;
+    }
+    string raw = !string.IsNullOrWhiteSpace(text) ? text.Trim() : (chatBox.tfChat.text != null ? chatBox.tfChat.text.Trim() : string.Empty);
+    if (raw.Length == 0)
     {
         chatBox.isShow = false;
         return;
     }
-    if (text.Equals(string.Empty))
-    {
-        chatBox.isShow = false;
-        return;
-    }
-    if (!chatBox.strChat.Equals(AutoStatUpSettings.statPromptLabels[0]))
+    if (!string.Equals(chatBox.strChat, AutoStatUpSettings.statPromptLabels[0]))
     {
         chatBox.isShow = false;
         return;
     }
     try
     {
-        int typeIndex = (int)(uint)chatBox.object_gbg;
-        int value = int.Parse(field.text);
-        if (value < 0 || ((typeIndex == 0 || typeIndex == 1) && value != (value / 20) * 20))
+        int typeIndex;
+        if (!StatUpMathHelper.TryExtractStatIndex(chatBox.object_gbg, out typeIndex))
         {
-            GameScr.ds_hvx.HandleSystemMessage("Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!", 0);
+            chatBox.isShow = false;
             return;
         }
+        int value = int.Parse(raw);
+        if (value <= 0 || ((typeIndex == 0 || typeIndex == 1) && (value % 20) != 0))
+        {
+            if (GameScr.ds_hvx != null)
+            {
+                string err = (typeIndex == 0 || typeIndex == 1)
+                    ? "HP/KI Gốc Phải Lớn Hơn 0 Và Chia Hết Cho 20!"
+                    : "Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!";
+                GameScr.ds_hvx.HandleSystemMessage(err, 0);
+            }
+            return;
+        }
+        chatBox.isShow = false;
         AddAllocation(typeIndex, value);
-        AutoController.instance.bh_jon.isShow = false;
     }
     catch
     {
-        GameScr.ds_hvx.HandleSystemMessage("Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!", 0);
-    }
-}
-
-public int calcAvailableDefensePoints() {
-    Char me = Char.GetChar();
-    if (me == null) return 0;
-    long value = me.expPercent;
-    int stat = me.statPoint4;
-    long limit1 = (long)(stat * 2 + 0x13) * 10 / 2 * 100000;
-    long limit2 = (long)(stat * 2 + 0x6D) * 100 / 2 * 100000;
-    int highValue = (int)(value >> 32);
-    int highStat = stat >> 31;
-    int highLimit2 = (int)(limit2 >> 32);
-    if (highValue < highStat || (highValue <= highStat && (uint)value <= (uint)stat))
-    {
-        if (value < limit1)
+        if (GameScr.ds_hvx != null)
         {
-            if (highLimit2 < highValue)
-            {
-                return 100;
-            }
-            if (highLimit2 <= highValue && (uint)limit2 <= (uint)value)
-            {
-                return 100;
-            }
-            return 0;
+            GameScr.ds_hvx.HandleSystemMessage("Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!", 0);
         }
     }
-    else if (value < limit1)
-    {
-        return 1;
-    }
-    if (value < limit2)
-    {
-        return 10;
-    }
-    return 100;
 }
 
 public void Close() {
+    pendingStatIdx = -1;
     for (int i = 0; i < coroutines.Length; i++)
     {
         if (coroutines[i] != null)
@@ -394,6 +343,7 @@ private void allocateStats() {
     if (allocations.Count < 1)
     {
         autoStatUpEnabled.value = false;
+        DelayTimerManager.instance.RemoveTimer(AutoStatUpSettings.storageKey);
         return;
     }
     Char me = Char.GetChar();
@@ -402,88 +352,50 @@ private void allocateStats() {
     {
         return;
     }
-    foreach (StatAllocationEntry entry in allocations)
+    long nowMs = TimeUtils.GetCurrentTimeMillis();
+    if (pendingStatIdx >= 0)
     {
-        if (entry.amount == 0)
+        int curPending = GetCurrentStatValue(me, pendingStatIdx);
+        if (curPending == pendingPrevStat && me.expPercent == pendingPrevTn && nowMs - pendingSentMs < 1200L)
         {
-            if (entry.statType <= me.statPoint2)
-            {
-                continue;
-            }
-            int available = calcAvailableHpPoints();
-            if (available < 1)
-            {
-                return;
-            }
-            int points = (entry.statType - me.statPoint2) / 20;
-            if (available < points)
-            {
-                points = available;
-            }
-            service.sendUpPotential(0, points);
             return;
         }
-        else if (entry.amount == 1)
+        pendingStatIdx = -1;
+    }
+    for (int i = 0; i < allocations.Count; i++)
+    {
+        StatAllocationEntry entry = allocations[i];
+        int statIdx = entry.amount;
+        int targetVal = entry.statType;
+        if (statIdx < 0 || statIdx > 4)
         {
-            if (me.statPoint3 < entry.statType)
-            {
-                int available = calcAvailableMpPoints();
-                if (available < 1)
-                {
-                    return;
-                }
-                int points = (entry.statType - me.statPoint3) / 20;
-                if (available < points)
-                {
-                    points = available;
-                }
-                service.sendUpPotential(1, points);
-                return;
-            }
+            continue;
         }
-        else if (entry.amount == 2)
+        int curVal = GetCurrentStatValue(me, statIdx);
+        if (targetVal <= curVal)
         {
-            if (me.statPoint1 < entry.statType)
-            {
-                int available = calcAvailableDamagePoints();
-                if (available < 1)
-                {
-                    return;
-                }
-                int points = entry.statType - me.statPoint1;
-                if (available < points)
-                {
-                    points = available;
-                }
-                service.sendUpPotential(2, points);
-                return;
-            }
+            continue;
         }
-        else if (entry.amount == 3)
+        int avail = CalcAvailablePoints(statIdx);
+        int step = StatUpMathHelper.PickPotentialStep(statIdx, curVal, targetVal, avail);
+        if (step < 1)
         {
-            if (me.statPoint4 < entry.statType)
-            {
-                int available = calcAvailableDefensePoints();
-                if (available < 1)
-                {
-                    return;
-                }
-                int points = entry.statType - me.statPoint4;
-                if (available < points)
-                {
-                    points = available;
-                }
-                service.sendUpPotential(3, points);
-                return;
-            }
+            return;
         }
+        pendingStatIdx = statIdx;
+        pendingPrevStat = curVal;
+        pendingPrevTn = me.expPercent;
+        pendingSentMs = nowMs;
+        service.sendUpPotential(statIdx, step);
+        return;
     }
 }
 
 static AutoStatUpSettings() {
     instance = new AutoStatUpSettings();
     storageKey = "up-point";
-    globalStorageKey = "auto_skill";
+    globalStorageKey = "auto_stat_up";
+    legacyGlobalStorageKey = "auto_skill";
     statPromptLabels = new string[] { "Nhập Chỉ Số", "chỉ số" };
 }
 
@@ -497,59 +409,24 @@ public override void UpdTouch_NewUI() {
     DialogWindow.instance.Show("Auto Cộng Chỉ Số", 220, 165, items);
 }
 
-public int calcAvailableHpPoints() {
-    Char me = Char.GetChar();
-    if (me == null) return 0;
-    long value = me.expPercent;
-    int stat = me.statPoint2;
-    long limit1 = (long)(stat * 2 + 0x884) * 10 / 2;
-    long limit2 = (long)(stat * 2 + 0xF8C) * 100 / 2;
-    int highValue = (int)(value >> 32);
-    int highStat = stat >> 31;
-    int highLimit2 = (int)(limit2 >> 32);
-    if (highValue < highStat || (highValue <= highStat && (uint)value <= (uint)stat))
-    {
-        if (value < limit1)
-        {
-            if (highLimit2 < highValue)
-            {
-                return 100;
-            }
-            if (highLimit2 <= highValue && (uint)limit2 <= (uint)value)
-            {
-                return 100;
-            }
-            return 0;
-        }
-    }
-    else if (value < limit1)
-    {
-        return 1;
-    }
-    if (value < limit2)
-    {
-        return 10;
-    }
-    return 100;
-}
-
 public void LoadSettings(sbyte[] data) {
     try {
-        allocations.Clear();
-        DataInputStream reader = new DataInputStream(data);
-        while (true)
+        bool hasEnabledFlag;
+        bool loadedEnabled;
+        if (!StatUpMathHelper.DeserializeSettings(data, allocations, out hasEnabledFlag, out loadedEnabled))
         {
-            int remaining = reader.readInt();
-            if (remaining < 1)
-            {
-                break;
-            }
-            sbyte typeCode = reader.ReadSByte();
-            int value = reader.read();
-            allocations.Add(new StatAllocationEntry((int)typeCode, value));
+            return;
         }
         statListHolder.value = buildStatText();
-        statListInput.SetText(statListHolder.value);
+        if (statListInput != null)
+        {
+            statListInput.SetText(statListHolder.value);
+        }
+        if (hasEnabledFlag)
+        {
+            autoStatUpEnabled.value = loadedEnabled;
+        }
+        SyncAutoTimer();
     } catch { }
 }
 
@@ -562,15 +439,29 @@ public string BuildStatListText() {
     return me.GetIdText() + "_" + AutoStatUpSettings.globalStorageKey;
 }
 
+private string BuildLegacyAccountKey() {
+    Char me = Char.GetChar();
+    if (me == null)
+    {
+        return AutoStatUpSettings.legacyGlobalStorageKey;
+    }
+    return me.GetIdText() + "_" + AutoStatUpSettings.legacyGlobalStorageKey;
+}
+
 public void reloadSavedSettings() {
     try {
-        string accountKey = BuildStatListText();
-        sbyte[] savedData = StorageUtil.ReadSBytes(accountKey);
+        sbyte[] savedData = StorageUtil.ReadSBytes(BuildStatListText());
         if (savedData == null) {
             savedData = StorageUtil.ReadSBytes(AutoStatUpSettings.globalStorageKey);
-            if (savedData == null) {
-                return;
-            }
+        }
+        if (savedData == null) {
+            savedData = StorageUtil.ReadSBytes(BuildLegacyAccountKey());
+        }
+        if (savedData == null) {
+            savedData = StorageUtil.ReadSBytes(AutoStatUpSettings.legacyGlobalStorageKey);
+        }
+        if (savedData == null) {
+            return;
         }
         LoadSettings(savedData);
     } catch { }

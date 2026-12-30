@@ -11,6 +11,16 @@ import (
 	"time"
 )
 
+// SkhLootEvent mô tả sự kiện nhặt được đồ SKH / Sao từ cửa sổ game.
+type SkhLootEvent struct {
+	SessionID int    `json:"sessionId"`
+	CharName  string `json:"charName"`
+	SetName   string `json:"setName"`
+	Stars     int    `json:"stars"`
+	ItemName  string `json:"itemName"`
+	Time      string `json:"time"`
+}
+
 // BossAlert lưu cảnh báo Boss mới nhất được phát hiện từ bất kỳ cửa sổ game nào.
 type BossAlert struct {
 	SessionID   int    `json:"sessionId"`
@@ -44,8 +54,18 @@ func ParseStateReport(line string) (SessionInfo, bool) {
 	power, _ := strconv.ParseInt(parts[9], 10, 64)
 	svNum, _ := strconv.Atoi(parts[10])
 	fps, _ := strconv.Atoi(parts[11])
+	accID := 0
+	if len(parts) >= 13 {
+		accID, _ = strconv.Atoi(strings.TrimSpace(parts[12]))
+	}
+	exitIP := ""
+	if len(parts) >= 14 {
+		exitIP = strings.TrimSpace(parts[13])
+	}
 
 	return SessionInfo{
+		AccountID:   accID,
+		ExitIP:      exitIP,
 		CharName:    strings.TrimSpace(parts[1]),
 		MapID:       mapID,
 		MapName:     strings.TrimSpace(parts[3]),
@@ -157,6 +177,53 @@ func (s *Server) handleClientReport(sessionID int, line string) {
 			}
 		}
 		s.notifyChange()
+		return
+	}
+
+	if strings.HasPrefix(line, "SKH_STATE|") {
+		parts := strings.Split(line, "|")
+		if len(parts) < 7 {
+			return
+		}
+		skhCnt, _ := strconv.Atoi(strings.TrimSpace(parts[3]))
+		starCnt, _ := strconv.Atoi(strings.TrimSpace(parts[4]))
+		luckPct, _ := strconv.Atoi(strings.TrimSpace(parts[6]))
+		s.mu.RLock()
+		sess := s.sessions[sessionID]
+		s.mu.RUnlock()
+		if sess != nil && sess.updateSkhTelemetry(
+			strings.TrimSpace(parts[1]),
+			strings.TrimSpace(parts[2]),
+			skhCnt, starCnt,
+			strings.TrimSpace(parts[5]),
+			luckPct,
+		) {
+			s.notifyChange()
+		}
+		return
+	}
+
+	if strings.HasPrefix(line, "SKH_LOOT|") {
+		parts := strings.Split(line, "|")
+		if len(parts) < 5 {
+			return
+		}
+		stars, _ := strconv.Atoi(strings.TrimSpace(parts[3]))
+		ev := SkhLootEvent{
+			SessionID: sessionID,
+			CharName:  strings.TrimSpace(parts[1]),
+			SetName:   strings.TrimSpace(parts[2]),
+			Stars:     stars,
+			ItemName:  strings.TrimSpace(parts[4]),
+			Time:      time.Now().Format("15:04:05"),
+		}
+		s.logger.Info("upskh", "[#%d %s] Nhặt đồ quý: [%s %d★] %s", ev.SessionID, ev.CharName, ev.SetName, ev.Stars, ev.ItemName)
+		s.mu.RLock()
+		onLoot := s.onSkhLoot
+		s.mu.RUnlock()
+		if onLoot != nil {
+			onLoot(ev)
+		}
 		return
 	}
 

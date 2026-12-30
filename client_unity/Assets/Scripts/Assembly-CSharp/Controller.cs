@@ -212,6 +212,7 @@ public void createMap(Message a) {
             if (b == 0)
             {
                 Char.GetChar().flagDefaultRx = false;
+                PetPowerRateTracker.Reset();
             }
             if (b == 1)
             {
@@ -276,6 +277,7 @@ public void createMap(Message a) {
                 mc.currStrLevel = a.dis.ReadString();
                 mc.strInfo = a.dis.ReadString();
                 mc.cPower = a.dis.ReadLong();
+                PetPowerRateTracker.RecordSample(Char.GetChar() != null ? Char.GetChar().cID : 0, mc.cPower, TimeUtils.GetCurrentTimeMillis());
                 mc.expPercent = a.dis.ReadLong();
                 mc.petStatus = a.dis.ReadByte();
                 mc.skillStateTimer = a.dis.ReadShort();
@@ -1365,17 +1367,7 @@ public void createMap(Message a) {
             {
                 int expected = a.dis.ReadInt();
                 mSystem.println("3>GET_IMAGE_SOURCE serverVersion = " + expected);
-                string res = StorageUtil.ReadText("ResVersion");
-                int resVer = -1;
-                if (!string.IsNullOrEmpty(res))
-                {
-                    if (!int.TryParse(res, out resVer))
-                    {
-                        resVer = -1;
-                    }
-                }
-                mSystem.println("4>>>GET_IMAGE_SOURCE: version>> " + res + " <> " + resVer + "!=" + expected);
-                if (resVer == -1 || resVer != expected)
+                if (!AutoSettingsPersistHelper.HasDownloadedResVersion(expected, mGraphics.zoomLevel))
                 {
                     GameCanvas.serverScr.switchToMe2();
                 }
@@ -1439,7 +1431,7 @@ public void createMap(Message a) {
                 Controller.isLoadingData = false;
                 int lastVer = a.dis.ReadInt();
                 mSystem.println(">>>GET_IMAGE_SOURCE: lastVersion>> " + lastVer);
-                StorageUtil.WriteText("ResVersion", lastVer.ToString());
+                AutoSettingsPersistHelper.RecordDownloadedResVersion(lastVer, mGraphics.zoomLevel);
                 Service.GetInstance().requestResource(3, null);
                 GameCanvas.CloseMenu();
                 SplashScr.imgLogo = null;
@@ -3058,6 +3050,7 @@ public void createMap(Message a) {
             ServerListScreen.testConnect = 2;
             GameCanvas.debug("SA2", 2);
             string msg = a.dis.ReadString();
+            MaintenanceGuard.OnServerNotice(msg);
             GameCanvas.ShowInfo(msg);
             TopNotifyBanner.Stop();
             LoginScr.isContinueToLogin = false;
@@ -3084,6 +3077,8 @@ public void createMap(Message a) {
         {
             GameCanvas.debug("SA3", 2);
             string sysText = a.dis.ReadString();
+            MaintenanceGuard.OnServerNotice(sysText);
+            AutoSkhModule.instance.OnServerInfo(sysText);
             if (GameScr.ds_hvx != null)
             {
                 GameScr.ds_hvx.HandleSystemMessage(sysText, 0);

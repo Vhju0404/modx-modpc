@@ -53,6 +53,7 @@ type Server struct {
 	onChange        func(ServerStatus)
 	onSessionClose  func(int)
 	onCommandError  func(sessionID int, cmd, reason string)
+	onSkhLoot       func(SkhLootEvent)
 }
 
 // NewServer khởi tạo máy chủ Socket chưa chạy.
@@ -78,6 +79,13 @@ func (s *Server) SetOnSessionClose(fn func(int)) {
 func (s *Server) SetOnCommandError(fn func(sessionID int, cmd, reason string)) {
 	s.mu.Lock()
 	s.onCommandError = fn
+	s.mu.Unlock()
+}
+
+// SetOnSkhLoot đăng ký hàm gọi lại khi cửa sổ game nhặt được đồ SKH / Sao mới (SKH_LOOT|...).
+func (s *Server) SetOnSkhLoot(fn func(SkhLootEvent)) {
+	s.mu.Lock()
+	s.onSkhLoot = fn
 	s.mu.Unlock()
 }
 
@@ -264,6 +272,29 @@ func (s *Server) SendTo(sessionID int, cmd string) error {
 		return fmt.Errorf("không gửi được lệnh tới Session #%d", sessionID)
 	}
 	return nil
+}
+
+// SendToAccount gửi lệnh trực tiếp tới mọi phiên game đang chạy của accountID (theo nrdId từ CLI).
+func (s *Server) SendToAccount(accountID int, cmd string) int {
+	cmd = strings.TrimSpace(cmd)
+	if accountID <= 0 || cmd == "" {
+		return 0
+	}
+	s.mu.RLock()
+	var targets []*session
+	for _, sess := range s.sessions {
+		if sess.info().AccountID == accountID {
+			targets = append(targets, sess)
+		}
+	}
+	s.mu.RUnlock()
+	sent := 0
+	for _, sess := range targets {
+		if sess.enqueue(cmd) {
+			sent++
+		}
+	}
+	return sent
 }
 
 // SendZoneSearch gửi lệnh "swzone" (Vào vị trí) hoặc "nzone" (Đổi khu) tới toàn bộ phiên đang kết nối.
