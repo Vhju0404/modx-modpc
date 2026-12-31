@@ -238,6 +238,7 @@ private void OnChatText2(string a) {
     }
   }
   isShow = 0 != 0;
+  if (tfChat != null) tfChat.setFocus(false);
   return;
 }
 
@@ -269,6 +270,7 @@ public void Paint(mGraphics a) {
 // RVA: 0x17EDF0 Offset: 0x17D9F0 VA: 0x1017EDF0
 public void update() {
     tfChat.SetText(string.Empty);
+    tfChat.setFocus(false);
     isShow = 0 != 0;
 }
 
@@ -324,6 +326,7 @@ public void perform(int a, object b) {
         if (text.Equals(string.Empty))
         {
             isShow = false;
+            tfChat.setFocus(false);
             parentScreen.stopAutoCrackBall();
         }
         tfChat.clearAll();

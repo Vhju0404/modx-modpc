@@ -6446,10 +6446,10 @@ public void paintClanInfo(mGraphics a) {
                 string[] arr = new string[5];
                 arr[0] = mResources.page;
                 arr[1] = " ";
-                int num = intArray_lzo[currentTabIndex] + 1;
+                int num = intArray_lzp[currentTabIndex] + 1;
                 arr[2] = num.ToString();
                 arr[3] = "/";
-                arr[4] = intArray_lzp[currentTabIndex].ToString();
+                arr[4] = intArray_lzo[currentTabIndex].ToString();
                 mFont.tahoma_7_white.drawString(a, string.Concat(arr), X + 0x3c, 0x1d, 0);
             }
             return;
@@ -6486,15 +6486,15 @@ public void paintClanInfo(mGraphics a) {
         {
             return;
         }
-        if (Equals(GameCanvas.panel) && currentTabIndex < 4 && typeShop == 2)
+        if (Equals(GameCanvas.panel) && currentTabIndex < 4 && typeShop == 2 && intArray_lzo != null && intArray_lzp != null && currentTabIndex < intArray_lzo.Length && currentTabIndex < intArray_lzp.Length)
         {
             string[] arr = new string[5];
             arr[0] = mResources.page;
             arr[1] = " ";
-            int num = intArray_lzo[currentTabIndex] + 1;
+            int num = intArray_lzp[currentTabIndex] + 1;
             arr[2] = num.ToString();
             arr[3] = "/";
-            arr[4] = intArray_lzp[currentTabIndex].ToString();
+            arr[4] = intArray_lzo[currentTabIndex].ToString();
             mFont.tahoma_7b_white.drawString(a, string.Concat(arr), X + 0x37, 4, 0);
         }
         mFont.tahoma_7b_white.drawString(a, item.template.name, X + 0x37, 0x18, 0);
@@ -10195,7 +10195,7 @@ public void paintScrollArrows(mGraphics a) {
         if (Equals(GameCanvas.panel) && typeShop == 2)
         {
             int[] arr = intArray_lzo;
-            if (arr[currentTabIndex] > 1)
+            if (arr != null && currentTabIndex >= 0 && currentTabIndex < arr.Length && arr[currentTabIndex] > 1)
             {
                 a.DrawImageClipFlipped(Mob.imgHP, 0, 0, 9, 6, 1, xScroll + wScroll - 0xc, yScroll + 3, 0);
             }
@@ -10216,7 +10216,7 @@ public void paintScrollArrows(mGraphics a) {
             return;
         }
         int[] arr = intArray_lzo;
-        if (arr[currentTabIndex] < 2)
+        if (arr == null || currentTabIndex < 0 || currentTabIndex >= arr.Length || arr[currentTabIndex] < 2)
         {
             return;
         }
@@ -10733,30 +10733,20 @@ public void setTypeGameInfo() {
 
 // RVA: 0x232DA0 Offset: 0x2319A0 VA: 0x10232DA0
 public void scrollByMouseWheel(int a) {
-    bool flag1;
-    int num2;
-  flag1 = false;
-  if (GameCanvas.pxMouse <= wScroll) {
-    if (indexMouse == -1) {
-      indexMouse = selected;
+  if (a == 0 || cmyLim <= 0) {
+    return;
+  }
+  if (GameCanvas.pxMouse >= X && GameCanvas.pxMouse <= X + W
+      && GameCanvas.pyMouse >= Y && GameCanvas.pyMouse <= Y + H) {
+    int nextY = cmtoY - a * 36;
+    if (nextY < 0) {
+      nextY = 0;
     }
-    if ((0 < a) || (a < 0)) {
-      indexMouse = indexMouse - a;
-      flag1 = true;
+    if (nextY > cmyLim) {
+      nextY = cmyLim;
     }
-    if (indexMouse < 0) {
-      indexMouse = 0;
-    }
-    if (flag1) {
-      num2 = indexMouse * 0xc;
-      cmtoY = num2;
-      if (cmyLim < num2) {
-        cmtoY = cmyLim;
-      }
-      if (cmtoY < 0) {
-        cmtoY = 0;
-      }
-    }
+    cmtoY = nextY;
+    indexMouse = nextY / 12;
   }
   return;
 }

@@ -101,6 +101,7 @@ public void run() {
         {
             if (Session_ME2.getTickCount() - Socks5Session.connectTick <= 0x1f4)
             {
+                FreshDnsResolver.Invalidate(ServerConfig.version);
                 Socks5Session.messageHandler.SetOnline(Socks5Session.isConnected);
             }
             else

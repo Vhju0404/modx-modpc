@@ -384,15 +384,11 @@ try {
     } catch { GameScr.ds_hvx.HandleSystemMessage("Chỉ Số Không Hợp Lệ, Vui Lòng Nhập Lại!", 0); return; }
             }
 try {
-                int parsed = int.Parse(input.text);
-                int count = 1;
-                if (1 < parsed)
-                {
-                    count = parsed;
-                }
-                Item itemD = (Item)chatBox.object_gbg;
+                int parsed = int.Parse(input.text.Trim());
+                if (parsed < 1) { GameScr.ds_hvx.HandleSystemMessage("Số Lượng Không Hợp Lệ, Vui Lòng Nhập Lại!", 0); return; }
+                object buyObj = chatBox.object_gbg;
                 ac.hideChatDialog();
-                StartUseItem(itemD, count);
+                AutoItemUseIterator.StartSafeBuy(buyObj, parsed);
                 return;
     } catch { GameScr.ds_hvx.HandleSystemMessage("Số Lượng Không Hợp Lệ, Vui Lòng Nhập Lại!", 0); return; }
         }
@@ -884,8 +880,7 @@ public void perform(int a, object b) {
 
 // RVA: 0x3F4390 Offset: 0x3F2F90 VA: 0x103F4390
 public void StartUseItem(Item a, int b) {
-    if (Main.main == null || a == null) return;
-    Main.main.StartCoroutine(UseItemRoutine(a, b));
+    AutoItemUseIterator.StartSafeBuy(a, b);
 }
 
 // RVA: 0x3F3EC0 Offset: 0x3F2AC0 VA: 0x103F3EC0

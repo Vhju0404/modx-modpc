@@ -93,6 +93,7 @@ private void clearSendingMessage() {
     }
     catch (Exception)
     {
+        FreshDnsResolver.Invalidate(host);
         if (sessionGen != myGen)
         {
             return;
@@ -149,7 +150,9 @@ public bool isConnected() {
 
 // RVA: 0x2A2340 Offset: 0x2A0F40 VA: 0x102A2340
 public static void processReceivedMessages() {
-    while (true)
+    int processed = 0;
+    const int MaxMessagesPerFrame = 48;
+    while (processed < MaxMessagesPerFrame)
     {
         Message msg;
         lock (recieveMsg)
@@ -165,6 +168,7 @@ public static void processReceivedMessages() {
         {
             return;
         }
+        processed++;
         if (messageHandler != null)
         {
             messageHandler.createMap(msg);
@@ -183,7 +187,44 @@ public void NetworkInit() {
 // RVA: 0x2A18A0 Offset: 0x2A04A0 VA: 0x102A18A0
 public void doConnect(string a, int b) {
     int myGen = sessionGen;
-    TcpClient localSc = MobileTcpConnector.Connect(a, b);
+    TcpClient localSc = null;
+    AutoController ac = AutoController.instance;
+    ProxyInfo proxy = ac != null ? ac.jw_joj : null;
+    if (proxy != null && proxy.isConfigured && !proxy.isValid)
+    {
+        throw new IOException("Proxy không hợp lệ (fail-closed Session_ME2)");
+    }
+    bool useProxy = proxy != null && proxy.isValid &&
+        (string.Equals(proxy.name, "http", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(proxy.name, "socks5", StringComparison.OrdinalIgnoreCase));
+    if (useProxy)
+    {
+        localSc = new TcpClient();
+        localSc.NoDelay = true;
+        string target = FreshDnsResolver.ResolveTargetForProxy(a);
+        string pErr;
+        bool ok = ProxyTunnelHelper.ConnectViaProxy(localSc, proxy, target, b, out pErr);
+        bool rejected = !string.IsNullOrEmpty(pErr) && (pErr.Contains("từ chối") || pErr.Contains("REP="));
+        if (!ok && rejected && !string.Equals(target, a, StringComparison.OrdinalIgnoreCase))
+        {
+            FreshDnsResolver.Invalidate(a);
+            try { localSc.Close(); } catch { }
+            localSc = new TcpClient();
+            localSc.NoDelay = true;
+            ok = ProxyTunnelHelper.ConnectViaProxy(localSc, proxy, a, b, out pErr);
+        }
+        if (!ok)
+        {
+            FreshDnsResolver.Invalidate(a);
+            try { localSc.Close(); } catch { }
+            throw new IOException("Session_ME2 Proxy failed: " + pErr);
+        }
+        ServerDirectoryHelper.EnableTcpKeepAlive(localSc);
+    }
+    else
+    {
+        localSc = MobileTcpConnector.Connect(a, b);
+    }
     NetworkStream localStream = localSc.GetStream();
     BinaryReader localDis = new BinaryReader(localStream, new UTF8Encoding());
     BinaryWriter localDos = new BinaryWriter(localStream, new UTF8Encoding());

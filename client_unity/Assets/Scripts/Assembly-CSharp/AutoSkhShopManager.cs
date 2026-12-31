@@ -63,6 +63,7 @@ public sealed class AutoSkhShopManager
         dlg.buttons[0].SetText(pendingInputQty.ToString());
         pendingInputQty = 0;
         Service.GetInstance().sendClientInput(dlg.buttons);
+        dlg.Method_Close();
         return true;
     }
 
@@ -90,7 +91,7 @@ public sealed class AutoSkhShopManager
             && HasGemBudget(me, p, 10 * p.TicketQty) && nowMs >= ticketCdUntil)
         { StartTrip("ticket", nowMs); return true; }
 
-        if (p.AutoBuyTitle && !me.danhHieuEff && AutoSkhLootFilter.TrackedTitleExpiryMs <= nowMs
+        if (p.AutoBuyTitle && me.modPartId != AutoSkhLootFilter.PartTitleFastHand && AutoSkhLootFilter.TrackedTitleExpiryMs <= nowMs
             && HasGemBudget(me, p, 5) && nowMs >= titleCdUntil)
         { StartTrip("title", nowMs); return true; }
 
@@ -99,6 +100,18 @@ public sealed class AutoSkhShopManager
         { StartTrip("charm", nowMs); return true; }
 
         return false;
+    }
+
+    public void OnServerInfo(string text)
+    {
+        if (string.IsNullOrEmpty(activeTrip) || string.IsNullOrEmpty(text)) return;
+        string low = Fold(text);
+        if (low.Contains("khongdu") || low.Contains("conthieu") || low.Contains("daday")
+            || low.Contains("1otrong") || low.Contains("khongthemua"))
+        {
+            StatusText = "Dừng mua shop: " + text;
+            FinishTrip(TimeUtils.GetCurrentTimeMillis(), 180000L);
+        }
     }
 
     private void StartTrip(string trip, long nowMs)

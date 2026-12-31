@@ -49,6 +49,7 @@ protected bool finishedDragThisFrame;
 protected float lastClickTime;
 protected int clickStreak;
 protected int lastClickCharIdx = -1;
+protected int lastActiveFrame = -1000;
 
 // Methods
 
@@ -204,7 +205,7 @@ public virtual void clear() {
         HandlePointerFocusAndSelect(GameCanvas.px);
         return;
     }
-    isFocused = false;
+    setFocus(false);
     selAnchor = -1;
 }
 
@@ -460,6 +461,15 @@ public bool keyPressed(int a) {
 // RVA: 0x347390 Offset: 0x345F90 VA: 0x10347390
 public void setPasswordTest() {
     showCaret = true;
+    lastActiveFrame = Time.frameCount;
+    if (isFocused)
+    {
+        TField.instance = this;
+    }
+    else if (TField.instance == this)
+    {
+        TField.instance = null;
+    }
     if (isFocused && keyboard != null)
     {
         if (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer)

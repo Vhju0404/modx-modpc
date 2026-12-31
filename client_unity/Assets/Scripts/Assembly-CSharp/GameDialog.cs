@@ -64,8 +64,21 @@ public void Update() {
 
 // RVA: 0x1DEF50 Offset: 0x1DDB50 VA: 0x101DEF50
 public void show() {
-  isVisible = 1 != 0;
-  return;
+    isVisible = true;
+    scrollIndex = 0;
+    if (buttons != null && buttons.Length > 0 && buttons[0] != null)
+    {
+        if (Main.isPC || !GameCanvas.isTouch)
+        {
+            buttons[0].setFocus(true);
+            for (int i = 1; i < buttons.Length; i++)
+            {
+                if (buttons[i] != null) buttons[i].setFocus(false);
+            }
+        }
+    }
+    GameCanvas.keyAsciiPress = 0;
+    GameCanvas.clearKeyPressed();
 }
 
 // RVA: 0x1DF140 Offset: 0x1DDD40 VA: 0x101DF140
@@ -101,15 +114,17 @@ public void ShowDialog(int a, ICommandHandler b, string c, object d, List<KeyVal
         buttons[i].hintText = e[i].Key;
         buttons[i].keyPressedAny(e[i].Value);
     }
-    isVisible = true;
+    show();
 }
 
 // RVA: 0x1DEDF0 Offset: 0x1DD9F0 VA: 0x101DEDF0
 public void ShowMessage(int a, string b) {
-  selectedIndex = a;
-  SetTextAndWidth(b, 0);
-  scrollIndex = 0;
-  return;
+    parent = null;
+    commandId = 0;
+    tag = null;
+    selectedIndex = a;
+    SetTextAndWidth(b, 0);
+    scrollIndex = 0;
 }
 
 // RVA: 0x174350 Offset: 0x172F50 VA: 0x10174350
@@ -122,10 +137,21 @@ public GameDialog() {
 // RVA: 0x1DE5A0 Offset: 0x1DD1A0 VA: 0x101DE5A0
 public void Method_Close() {
     isVisible = false;
+    parent = null;
+    commandId = 0;
+    tag = null;
+    scrollIndex = 0;
     try {
-        for (int i = 0; i < buttons.Length; i++)
+        if (buttons != null)
         {
-            buttons[i].clearAll();
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] != null)
+                {
+                    buttons[i].SetText(string.Empty);
+                    buttons[i].setFocus(false);
+                }
+            }
         }
     } catch { }
 }
@@ -161,10 +187,17 @@ private void SetTextAndWidth(string a, int b) {
         buttons[i].y = y + 15 + i * 35 + lines.Length * 20;
         buttons[i].width = width - 20;
         buttons[i].height = mScreen.ITEM_HEIGHT + 2;
-        buttons[0].isFocused = !GameCanvas.isTouch;
-        if (!GameCanvas.isTouch)
+        if (i == 0 && (Main.isPC || !GameCanvas.isTouch))
         {
-            cancelCommand = buttons[0].button_noc;
+            buttons[0].setFocus(true);
+            if (!GameCanvas.isTouch)
+            {
+                cancelCommand = buttons[0].button_noc;
+            }
+        }
+        else
+        {
+            buttons[i].setFocus(false);
         }
     }
     okCommand = new Command(mResources.CLOSE, this, 1, null);
@@ -227,25 +260,26 @@ public void Hide() {
             GameCanvas.clearKeyPressed();
             for (int i = 0; i < buttons.Length; i++)
             {
-                if (buttons[i] == null)
+                if (buttons[i] == null) continue;
+                bool active = (scrollIndex == i);
+                buttons[i].setFocus(active);
+                if (active && !GameCanvas.isTouch)
                 {
-                    continue;
+                    cancelCommand = buttons[i].button_noc;
                 }
-                if (scrollIndex == i)
-                {
-                    buttons[i].isFocused = true;
-                    if (!GameCanvas.isTouch)
-                    {
-                        cancelCommand = buttons[i].button_noc;
-                    }
-                }
-                else
-                {
-                    buttons[i].isFocused = false;
-                }
-                if (GameCanvas.isPointerClick && GameCanvas.isPointer(buttons[i].x, buttons[i].y, buttons[i].width, buttons[i].height))
+            }
+        }
+        else if (GameCanvas.isPointerClick)
+        {
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] != null && GameCanvas.isPointer(buttons[i].x, buttons[i].y, buttons[i].width, buttons[i].height))
                 {
                     scrollIndex = i;
+                    for (int j = 0; j < buttons.Length; j++)
+                    {
+                        if (buttons[j] != null) buttons[j].setFocus(j == i);
+                    }
                     break;
                 }
             }
@@ -254,6 +288,10 @@ public void Hide() {
     if (okCommand != null && (GameCanvas.boolArray_hfq[12] || mScreen.ContainsButton(okCommand)))
     {
         okCommand.setType();
+        GameCanvas.keyAsciiPress = 0;
+        GameCanvas.updateBG();
+        GameCanvas.clearKeyPressed();
+        return;
     }
     if (cancelCommand != null && (GameCanvas.boolArray_hfq[13] || mScreen.ContainsButton(cancelCommand)))
     {
@@ -261,14 +299,14 @@ public void Hide() {
     }
     if (extraCommand != null)
     {
-        int keyIndex = 5;
-        if (Main.isPC)
-        {
-            keyIndex = 25;
-        }
+        int keyIndex = Main.isPC ? 25 : 5;
         if (GameCanvas.boolArray_hfq[keyIndex] || mScreen.ContainsButton(extraCommand))
         {
             extraCommand.setType();
+            GameCanvas.keyAsciiPress = 0;
+            GameCanvas.updateBG();
+            GameCanvas.clearKeyPressed();
+            return;
         }
     }
     if (GameCanvas.keyAsciiPress == 0)
@@ -309,25 +347,33 @@ public void perform(int a, object b) {
         Method_Close();
         return;
     }
-    for (int i = 0; ; i++)
+    for (int i = 0; i < buttons.Length; i++)
     {
-        if (buttons.Length <= i)
-        {
-            if (parent != null)
-            {
-                parent.perform(commandId, this);
-                return;
-            }
-            ((Service)(object)Service.GetInstance()).sendClientInput(buttons);
-            Method_Close();
-            return;
-        }
-        if (buttons[i].text == null || string.Equals(buttons[i].text, string.Empty))
+        if (buttons[i] == null) continue;
+        string trimmed = buttons[i].text != null ? buttons[i].text.Trim() : string.Empty;
+        if (string.IsNullOrEmpty(trimmed))
         {
             GameCanvas.ShowInfo(mResources.vuilongnhapduthongtin);
             return;
         }
+        if (buttons[i].inputType == TField.TYPE_NUMERIC)
+        {
+            long val;
+            if (!long.TryParse(trimmed, out val) || val <= 0)
+            {
+                GameCanvas.ShowInfo(mResources.vuilongnhapduthongtin);
+                return;
+            }
+        }
+        buttons[i].text = trimmed;
     }
+    if (parent != null)
+    {
+        parent.perform(commandId, this);
+        return;
+    }
+    ((Service)(object)Service.GetInstance()).sendClientInput(buttons);
+    Method_Close();
 }
 }
 

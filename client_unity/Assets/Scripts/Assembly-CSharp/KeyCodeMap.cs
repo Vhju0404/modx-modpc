@@ -79,6 +79,17 @@ static KeyCodeMap() {
     keyMap.Add((KeyCode)0x37, 0x37);
     keyMap.Add((KeyCode)0x38, 0x38);
     keyMap.Add((KeyCode)0x39, 0x39);
+    keyMap.Add(KeyCode.Keypad0, 0x30);
+    keyMap.Add(KeyCode.Keypad1, 0x31);
+    keyMap.Add(KeyCode.Keypad2, 0x32);
+    keyMap.Add(KeyCode.Keypad3, 0x33);
+    keyMap.Add(KeyCode.Keypad4, 0x34);
+    keyMap.Add(KeyCode.Keypad5, 0x35);
+    keyMap.Add(KeyCode.Keypad6, 0x36);
+    keyMap.Add(KeyCode.Keypad7, 0x37);
+    keyMap.Add(KeyCode.Keypad8, 0x38);
+    keyMap.Add(KeyCode.Keypad9, 0x39);
+    keyMap.Add(KeyCode.KeypadEnter, -5);
     keyMap.Add((KeyCode)0x20, 0x20);
     keyMap.Add((KeyCode)0x11a, -21);
     keyMap.Add((KeyCode)0x11b, -22);

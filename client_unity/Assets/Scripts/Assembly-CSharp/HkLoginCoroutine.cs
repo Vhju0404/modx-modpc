@@ -23,6 +23,7 @@ private int state; // 0x8
 private object current; // 0xC
 public AutoController owner; // 0x10
 private int retryCount; // 0x14
+private int loginCooldownTicks;
 
 // Properties
 public object Current { get { return current; } }
@@ -142,11 +143,15 @@ public bool MoveNext() {
     }
     retryCount = 0;
     WaitConnect:
-    if (retryCount < 50)
+    if (retryCount < 80)
     {
         Socks5Session sessWait = Socks5Session.GetInstance();
         if (sessWait == null || !sessWait.IsConnected())
         {
+            if (retryCount >= 10 && !Socks5Session.isConnecting)
+            {
+                goto SelectLoop;
+            }
             current = new WaitForSecondsRealtime(0.1f);
             state = 4;
             return true;
@@ -192,8 +197,21 @@ public bool MoveNext() {
         GameCanvas.serverScr.perform(3, null);
     }
     retryCount = 0;
+    loginCooldownTicks = 0;
     goto Case6Checks;
     Case6Checks:
+    if (LoginScr.timeLogin > 0 && loginCooldownTicks < 900)
+    {
+        Socks5Session sessHold = Socks5Session.GetInstance();
+        if (sessHold != null && sessHold.IsConnected())
+        {
+            loginCooldownTicks = loginCooldownTicks + 1;
+            retryCount = 0;
+            current = new WaitForSecondsRealtime(0.1f);
+            state = 6;
+            return true;
+        }
+    }
     if (retryCount > 299)
     {
         goto Yield1State7;

@@ -17,6 +17,8 @@ public BoolHolder teleportToMobDuringAuto = new BoolHolder();
 public BoolHolder showAnimDuringAuto = new BoolHolder();
 public BoolHolder boolSetting_juk = new BoolHolder();
 public BoolHolder useColdItem = new BoolHolder();
+public BoolHolder usePrivateTicket = new BoolHolder();
+private long lastPrivateTicketUseMs;
 public TField amuletIntervalInput;
 public TField minHpInput;
 public TField maxHpInput;
@@ -83,6 +85,18 @@ private void SetRange(int a, int b) {
 
 // RVA: 0x1B6AA0 Offset: 0x1B56A0 VA: 0x101B6AA0
 static AutoTrainModule() { }
+
+public static bool IsInPrivateTicketMap()
+{
+    return (TileMap.ll_nqu == null || TileMap.ll_nqu.Size() <= 0)
+        && (TileMap.mapID == 3 || TileMap.mapID == 11 || TileMap.mapID == 17);
+}
+
+public static bool ShouldUsePrivateTicket(bool enabled, bool inPrivateMap, bool hasTicket, bool isDead, long nowMs, long lastUseMs)
+{
+    if (!enabled || inPrivateMap || !hasTicket || isDead) return false;
+    return (nowMs - lastUseMs) >= 5000L;
+}
 
 // RVA: 0x1BD9D0 Offset: 0x1BC5D0 VA: 0x101BD9D0
 public bool CanTrainOnMap(Mob a) {
@@ -429,6 +443,9 @@ public void perform(int a, object b) {
             {
                 list.Add(new ToggleOptionItem(string.Concat("Sử Dụng ", template2.name), useColdItem));
             }
+            ItemTemplate templatePrivate = ItemTemplateRegistry.GetTemplate(AutoSkhLootFilter.ItemTicketPrivate);
+            string privateLabel = templatePrivate != null ? string.Concat("Sử Dụng ", templatePrivate.name) : "Sử Dụng Vé riêng tư";
+            list.Add(new ToggleOptionItem(privateLabel, usePrivateTicket));
             list.Add(new ToggleOptionItem("Dịch Đến Quái Khi TDLT (Bị Giảm Tốc Độ Train)", teleportToMobDuringAuto));
             list.Add(new ToggleOptionItem("Hiển Thị Anim Khi TDLT (Bị Giảm Tốc Độ Train)", showAnimDuringAuto));
             list.Add(new EditableValueItem("Đánh Quái HP Trên:", minHpInput));
@@ -840,6 +857,24 @@ private void InitTrainData() {
                     goto ZoneBlock;
                 }
             }
+            if (usePrivateTicket.value && !IsInPrivateTicketMap() && AutoSkhShopManager.HasInBag(me, AutoSkhLootFilter.ItemTicketPrivate))
+            {
+                if (me.meDead)
+                {
+                    if (gobackState.kb_jsq.value)
+                    {
+                        goto ReturnTownFromDead;
+                    }
+                    return;
+                }
+                long nowTicket = TimeUtils.GetCurrentTimeMillis();
+                if (ShouldUsePrivateTicket(true, false, true, false, nowTicket, lastPrivateTicketUseMs))
+                {
+                    lastPrivateTicketUseMs = nowTicket;
+                    AutoController.instance.ActOnTarget(AutoSkhLootFilter.ItemTicketPrivate);
+                    return;
+                }
+            }
             if (!gobackState.kb_jsq.value)
             {
                 goto MainBlock;
@@ -895,6 +930,10 @@ private void InitTrainData() {
                     }
                     goto UseColdItemAction;
                 }
+            }
+            if (usePrivateTicket.value && IsInPrivateTicketMap())
+            {
+                goto MainBlock;
             }
             if (TileMap.mapID != gobackState.savedMapId)
             {

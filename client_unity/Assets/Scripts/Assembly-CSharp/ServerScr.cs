@@ -68,17 +68,18 @@ public string BuildListText() {
 [CompilerGenerated]
 // RVA: 0x408840 Offset: 0x407440 VA: 0x10408840
 private void switchToMe() {
-    if (idCounts.Count < 1) return;
+    if (idCounts.Count < 1 || Char.isLoadingMap) return;
     Char ch = Char.GetChar();
-    if (ch == null || ch.arrItemBag == null) return;
-    AutoSkhLootFilter.Shared.Prune(ch.arrItemBag);
+    if (ch == null || ch.meDead || ch.arrItemBag == null) return;
+    long nowMs = TimeUtils.GetCurrentTimeMillis();
+    AutoSkhLootFilter.Shared.Prune(ch.arrItemBag, nowMs);
     for (int i = ch.arrItemBag.Length - 1; i >= 0; i--) {
         Item item = ch.arrItemBag[i];
         int minStars;
         if (item == null || item.template == null || !idCounts.TryGetValue(item.template.id, out minStars)) continue;
         if (!AutoSkhLootFilter.CanSafeDropByRule(item, minStars)) continue;
-        if (AutoSkhLootFilter.Shared.IsDropBlacklisted(item, i)) continue;
-        AutoSkhLootFilter.Shared.RecordDropAttempt(item, i);
+        if (AutoSkhLootFilter.Shared.IsDropBlacklisted(item, i, nowMs)) continue;
+        AutoSkhLootFilter.Shared.RecordDropAttempt(item, i, nowMs);
         sbyte slot = (sbyte)(item.indexUI >= 0 ? item.indexUI : i);
         Service.GetInstance().useItem(2, 1, slot, -1);
         return;

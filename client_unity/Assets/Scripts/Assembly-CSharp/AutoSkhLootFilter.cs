@@ -1,8 +1,9 @@
 // AutoSkhLootFilter — MOD X - H TEAM (ModX_Game).
-// 1 Nguồn Sự Thật (SSOT) cho: lọc đồ SKH 14 bộ + Sao Pha Lê + Chỉ vứt đồ trắng không chỉ số thêm +
-// blacklist ô kẹt (không thể bỏ / không thể bán / không thể cất) + tính % May Mắn chuẩn Auto SKH.
+// 1 Nguồn Sự Thật (SSOT) cho: lọc đồ SKH 15 bộ (NRitem0) + Sao Pha Lê + Chỉ vứt đồ trắng chuẩn loại trang bị +
+// blacklist ô kẹt theo Reference/Server-Reject có TTL + tính % May Mắn đúng ground-truth game NRO.
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 public sealed class AutoSkhLootFilter
 {
@@ -15,14 +16,21 @@ public sealed class AutoSkhLootFilter
     public const int ItemGoldBar = 457;
     public const int ItemLoaLvt = 1653;
     public const int ItemTitleFastHand = 1673;
+    public const int ItemPanVip = 1921;
+    public const int ItemFireworkNro = 1965;
     public const int PartTitleFastHand = 254;
 
     public static readonly AutoSkhLootFilter Shared = new AutoSkhLootFilter();
 
-    private readonly Dictionary<string, int> dropFailCounts = new Dictionary<string, int>();
+    private readonly Dictionary<string, long> dropBlacklistUntilMs = new Dictionary<string, long>();
     private readonly Dictionary<string, int> sellFailCounts = new Dictionary<string, int>();
     private readonly Dictionary<string, int> storeFailCounts = new Dictionary<string, int>();
     private string lastDropKey = string.Empty;
+    private Item lastDropRef;
+    private int lastDropSlot = -1;
+    private int lastDropQty = -1;
+    private int lastDropSameRefCount;
+    private long lastDropSentMs;
     private string lastSellKey = string.Empty;
     private string lastStoreKey = string.Empty;
 
@@ -47,6 +55,7 @@ public sealed class AutoSkhLootFilter
             case 241: return "Cadic M";
             case 245: return "Thần Vũ Trụ Kaio";
             case 254: return "Thần Hủy Diệt Champa";
+            case 268: return "Thần Hủy Diệt Beerus";
             default: return string.Empty;
         }
     }
@@ -61,6 +70,7 @@ public sealed class AutoSkhLootFilter
         if (low.Contains("nail")) return "Nail Chiến Binh Namếc";
         if (low.Contains("vũ trụ kaio") || low.Contains("vu tru kaio") || low.Contains("set kaio") || low == "kaio") return "Thần Vũ Trụ Kaio";
         if (low.Contains("champa")) return "Thần Hủy Diệt Champa";
+        if (low.Contains("beerus")) return "Thần Hủy Diệt Beerus";
         if (low.Contains("gohan")) return "Gohan";
         if (low.Contains("cađic m") || low.Contains("cadic m") || low.Contains("ca đíc m") || low.Contains("ca dic m")) return "Cadic M";
         if (low.Contains("ca đíc") || low.Contains("cađic") || low.Contains("cadic") || low.Contains("ca dic")) return "Cadic";
@@ -103,10 +113,9 @@ public sealed class AutoSkhLootFilter
         for (int i = 0; i < item.itemOption.Length; i++)
         {
             ItemOption opt = item.itemOption[i];
-            if (opt == null) continue;
-            if (opt.activeCard != 0) return true;
-            if (opt.optionTemplate == null) continue;
+            if (opt == null || opt.optionTemplate == null) continue;
             if (!string.IsNullOrEmpty(SetNameFromOptionId(opt.optionTemplate.id))) return true;
+            if (opt.optionTemplate.type == 9 || opt.optionTemplate.type == 10) return true;
             string name = opt.optionTemplate.name;
             if (!string.IsNullOrEmpty(name) && (
                 name.StartsWith("$", StringComparison.Ordinal) ||
@@ -146,48 +155,76 @@ public sealed class AutoSkhLootFilter
             ItemOption opt = item.itemOption[i];
             if (opt == null || opt.optionTemplate == null) continue;
             int id = opt.optionTemplate.id;
-            if (id == 30 || id == 72 || id == 93 || id == 63 || id == 64 || id == 252)
+            if (id == 30 || id == 34 || id == 35 || id == 36 || id == 63 || id == 64 || id == 93 || id == 252 || id == 264)
             {
-                if (id != 72 || opt.param > 0) return true;
+                return true;
+            }
+            if (id == 72 && opt.param > 0)
+            {
+                return true;
             }
         }
         return false;
     }
 
-    public static bool IsBaseEquipmentStatOption(int optId)
+    /// <summary>
+    /// Chỉ số gốc theo đúng loại trang bị (đối chiếu 1-1 bảng NRitem0):
+    /// - Áo (0): 47 (Giáp)
+    /// - Quần (1): 6 (HP), 22 (HP#K), 27 (HP/30s)
+    /// - Găng (2): 0 (Tấn công)
+    /// - Giày (3): 7 (KI), 23 (KI#K), 28 (KI/30s)
+    /// - Rađa (4): 14 (Chí mạng), 48 (HP, KI+#), 2 (HP, KI+#000)
+    /// </summary>
+    public static bool IsAllowedBaseStatForEquipType(int equipType, int optId)
     {
-        // Chỉ số gốc duy nhất của trang bị 0..4:
-        // 0 = Sức đánh (Găng), 6/22 = HP (Quần), 7/23 = KI (Giày), 14 = Chí mạng (Rada), 47 = Giáp (Áo)
-        return optId == 0 || optId == 6 || optId == 7 || optId == 14 || optId == 22 || optId == 23 || optId == 47;
+        switch (equipType)
+        {
+            case 0: return optId == 47;
+            case 1: return optId == 6 || optId == 22 || optId == 27;
+            case 2: return optId == 0;
+            case 3: return optId == 7 || optId == 23 || optId == 28;
+            case 4: return optId == 14 || optId == 48 || optId == 2;
+            default: return false;
+        }
+    }
+
+    /// <summary>Các dòng metadata/placeholder vô hại mà server tự gắn trên đồ trắng (không phải chỉ số bonus).</summary>
+    public static bool IsHarmlessMetaOption(int optId)
+    {
+        return optId == 21   // Yêu cầu sức mạnh
+            || optId == 37   // Số lần đã ký gửi
+            || optId == 73   // Dòng rỗng placeholder trên đồ trắng
+            || optId == 86   // Ký gửi vàng
+            || optId == 87   // Ký gửi ngọc
+            || optId == 218  // Dòng ngăn cách "---------"
+            || optId == 232  // Số lần giao dịch còn lại
+            || optId == 235; // Số lần ký gửi còn lại
     }
 
     /// <summary>
-    /// Trang bị trắng hoàn toàn: KHÔNG SKH, KHÔNG Sao Pha Lê, KHÔNG cường hóa/khóa/HSD,
-    /// KHÔNG có bất kỳ chỉ số phụ thêm nào ngoài 1 dòng chỉ số gốc (0/6/7/14/22/23/47) + tùy chọn yêu cầu SM (opt 21).
+    /// Trang bị trắng hoàn toàn: KHÔNG SKH, KHÔNG Sao Pha Lê, KHÔNG cường hóa/khóa/Ấn/HSD,
+    /// mọi dòng chỉ số đều là chỉ số gốc đúng loại (Áo/Quần/Găng/Giày/Rađa) hoặc metadata vô hại.
     /// </summary>
     public static bool IsPlainWhiteEquipment(Item item)
     {
         if (item == null || item.template == null) return false;
-        if (item.template.type < 0 || item.template.type > 4) return false;
+        int equipType = item.template.type;
+        if (equipType < 0 || equipType > 4) return false;
         if (item.template.id >= 555) return false;
         if (IsSkh(item) || GetStars(item) > 0 || HasLockedOrExpiryOrUpgrade(item)) return false;
 
         ItemOption[] opts = item.itemOption;
         if (opts == null || opts.Length == 0) return true;
-        int baseStatCount = 0;
         for (int i = 0; i < opts.Length; i++)
         {
             ItemOption opt = opts[i];
             if (opt == null || opt.optionTemplate == null) continue;
             int id = opt.optionTemplate.id;
-            if (id == 21) continue; // Yêu cầu sức mạnh
-            if (IsBaseEquipmentStatOption(id))
+            if (IsHarmlessMetaOption(id) || IsAllowedBaseStatForEquipType(equipType, id))
             {
-                baseStatCount++;
-                if (baseStatCount > 1) return false;
                 continue;
             }
-            // Mọi chỉ số khác (SPL, SKH, %HP/KI/SD, hút máu, giảm ST, HSD, chỉ số sự kiện...) -> GIỮ LẠI!
+            // Mọi chỉ số phụ thêm (%SD/%HP/%KI, May mắn, SPL, SKH, hút máu/KI, né đòn, vàng rơi, TNSM...) -> GIỮ LẠI!
             return false;
         }
         return true;
@@ -195,16 +232,18 @@ public sealed class AutoSkhLootFilter
 
     /// <summary>
     /// Kiểm tra an toàn cho Auto Vứt Đồ (`ServerScr`):
-    /// - Trang bị (type 0..4): TUYỆT ĐỐI không vứt SKH, đồ nâng cấp (+1..+8), đồ khóa/HSD, đồ thần (ID>=555), hoặc đồ có chỉ số phụ thêm.
-    /// - Nếu user ghi ID trơn (minStarsToKeep == 0): CHỈ vứt đồ trắng tinh (`IsPlainWhiteEquipment`).
-    /// - Nếu user ghi ID-N (minStarsToKeep > 0): giữ mọi món >= N sao và chỉ vứt đồ < N sao không có chỉ số phụ thêm.
+    /// - Vật phẩm thường (đá nâng cấp, nho, rác...): cho vứt trừ khi bị khóa (opt 30) hoặc nâng cấp.
+    /// - Trang bị (type 0..4): TUYỆT ĐỐI không vứt SKH, đồ nâng cấp/Ấn/khóa/HSD, đồ thần (ID>=555), hoặc đồ có chỉ số phụ thêm.
+    /// - minStarsToKeep == 0: CHỈ vứt đồ trắng tinh (`IsPlainWhiteEquipment`).
+    /// - minStarsToKeep > 0: giữ mọi món >= N sao và chỉ vứt đồ < N sao không có chỉ số phụ thêm.
     /// </summary>
     public static bool CanSafeDropByRule(Item item, int minStarsToKeep)
     {
         if (item == null || item.template == null) return false;
-        if (item.template.type < 0 || item.template.type > 4)
+        int equipType = item.template.type;
+        if (equipType < 0 || equipType > 4)
         {
-            // Vật phẩm thường (đá nâng cấp, rác sự kiện...): chỉ chặn đồ bị khóa không thể giao dịch/bỏ (opt 30).
+            if (item.upgrade > 0) return false;
             if (item.itemOption != null)
             {
                 for (int i = 0; i < item.itemOption.Length; i++)
@@ -221,22 +260,16 @@ public sealed class AutoSkhLootFilter
         {
             return IsPlainWhiteEquipment(item);
         }
-        int stars = GetStars(item);
-        if (stars >= minStarsToKeep) return false;
-        // Bảo vệ đồ có chỉ số bonus lạ ngoài 1 chỉ số gốc + opt 21 + opt 102/107
+        if (GetStars(item) >= minStarsToKeep) return false;
         if (item.itemOption != null)
         {
-            int baseCount = 0;
             for (int i = 0; i < item.itemOption.Length; i++)
             {
                 ItemOption opt = item.itemOption[i];
                 if (opt == null || opt.optionTemplate == null) continue;
                 int id = opt.optionTemplate.id;
-                if (id == 21 || id == 102 || id == 107) continue;
-                if (IsBaseEquipmentStatOption(id))
+                if (id == 102 || id == 107 || IsHarmlessMetaOption(id) || IsAllowedBaseStatForEquipType(equipType, id))
                 {
-                    baseCount++;
-                    if (baseCount > 1) return false;
                     continue;
                 }
                 return false;
@@ -275,13 +308,33 @@ public sealed class AutoSkhLootFilter
 
     public void Prune(Item[] bag)
     {
-        if (bag == null || (dropFailCounts.Count == 0 && sellFailCounts.Count == 0 && storeFailCounts.Count == 0)) return;
+        Prune(bag, TimeUtils.GetCurrentTimeMillis());
+    }
+
+    public void Prune(Item[] bag, long nowMs)
+    {
+        if (bag == null || (dropBlacklistUntilMs.Count == 0 && sellFailCounts.Count == 0 && storeFailCounts.Count == 0)) return;
         HashSet<string> alive = new HashSet<string>();
         for (int i = 0; i < bag.Length; i++)
         {
             if (bag[i] != null) alive.Add(BagKey(bag[i], i));
         }
-        PruneDict(dropFailCounts, alive);
+        if (dropBlacklistUntilMs.Count > 0)
+        {
+            List<string> staleDrop = null;
+            foreach (KeyValuePair<string, long> kv in dropBlacklistUntilMs)
+            {
+                if (nowMs >= kv.Value || !alive.Contains(kv.Key))
+                {
+                    if (staleDrop == null) staleDrop = new List<string>();
+                    staleDrop.Add(kv.Key);
+                }
+            }
+            if (staleDrop != null)
+            {
+                for (int i = 0; i < staleDrop.Count; i++) dropBlacklistUntilMs.Remove(staleDrop[i]);
+            }
+        }
         PruneDict(sellFailCounts, alive);
         PruneDict(storeFailCounts, alive);
     }
@@ -306,23 +359,72 @@ public sealed class AutoSkhLootFilter
 
     public bool IsDropBlacklisted(Item item, int idx)
     {
+        return IsDropBlacklisted(item, idx, TimeUtils.GetCurrentTimeMillis());
+    }
+
+    public bool IsDropBlacklisted(Item item, int idx, long nowMs)
+    {
         string key = BagKey(item, idx);
-        int fail;
-        return !string.IsNullOrEmpty(key) && dropFailCounts.TryGetValue(key, out fail) && fail >= 2;
+        long untilMs;
+        if (string.IsNullOrEmpty(key) || !dropBlacklistUntilMs.TryGetValue(key, out untilMs)) return false;
+        if (nowMs >= untilMs)
+        {
+            dropBlacklistUntilMs.Remove(key);
+            return false;
+        }
+        return true;
     }
 
     public void RecordDropAttempt(Item item, int idx)
     {
+        RecordDropAttempt(item, idx, TimeUtils.GetCurrentTimeMillis());
+    }
+
+    public void RecordDropAttempt(Item item, int idx, long nowMs)
+    {
         string key = BagKey(item, idx);
         if (string.IsNullOrEmpty(key)) return;
+        int qty = item != null ? item.quantity : 0;
+        if (object.ReferenceEquals(item, lastDropRef) && idx == lastDropSlot && (nowMs - lastDropSentMs) <= 15000L)
+        {
+            if (qty == lastDropQty)
+            {
+                lastDropSameRefCount++;
+                if (lastDropSameRefCount >= 4)
+                {
+                    dropBlacklistUntilMs[key] = nowMs + 60000L;
+                    lastDropSameRefCount = 0;
+                }
+            }
+            else
+            {
+                // Số lượng đã giảm (vứt thành công 1 món trong stack) -> KHÔNG blacklist!
+                lastDropQty = qty;
+                lastDropSameRefCount = 1;
+            }
+        }
+        else
+        {
+            lastDropRef = item;
+            lastDropSlot = idx;
+            lastDropQty = qty;
+            lastDropSameRefCount = 1;
+        }
         lastDropKey = key;
-        int c;
-        dropFailCounts[key] = dropFailCounts.TryGetValue(key, out c) ? c + 1 : 1;
+        lastDropSentMs = nowMs;
     }
 
     public void MarkLastDropRejected()
     {
-        if (!string.IsNullOrEmpty(lastDropKey)) dropFailCounts[lastDropKey] = 99;
+        MarkLastDropRejected(TimeUtils.GetCurrentTimeMillis());
+    }
+
+    public void MarkLastDropRejected(long nowMs)
+    {
+        if (!string.IsNullOrEmpty(lastDropKey) && (nowMs - lastDropSentMs) <= 2500L)
+        {
+            dropBlacklistUntilMs[lastDropKey] = nowMs + 300000L;
+        }
     }
 
     public void RecordSellAttempt(Item item, int idx)
@@ -380,11 +482,16 @@ public sealed class AutoSkhLootFilter
 
     public void OnServerInfo(string text)
     {
+        OnServerInfo(text, TimeUtils.GetCurrentTimeMillis());
+    }
+
+    public void OnServerInfo(string text, long nowMs)
+    {
         if (string.IsNullOrEmpty(text)) return;
         string low = text.ToLowerInvariant();
-        if (low.Contains("không thể bỏ") || low.Contains("khong the bo") || low.Contains("không thể vứt"))
+        if (low.Contains("không thể bỏ") || low.Contains("khong the bo") || low.Contains("không thể vứt") || low.Contains("khong the vut"))
         {
-            MarkLastDropRejected();
+            MarkLastDropRejected(nowMs);
         }
         if (low.Contains("không thể bán") || low.Contains("khong the ban"))
         {
@@ -398,44 +505,165 @@ public sealed class AutoSkhLootFilter
 
     public static bool HasBuffIcon(short iconId)
     {
-        return ItemTime.getMessageById(iconId) != null;
+        ItemTime buff = ItemTime.getMessageById(iconId);
+        if (buff == null) return false;
+        return buff.curr <= 0L || buff.curr >= TimeUtils.GetCurrentTimeMillis();
     }
 
-    /// <summary>Tính tổng % May Mắn chuẩn Auto SKH (Cỏ 4 lá +100% + Danh hiệu Tay nhanh hơn não + trang bị có dòng May mắn).</summary>
-    public static int ComputeLuckPercent(Char ch)
+    private static int ParseGohanSetLuckBonus(string opt234Name)
+    {
+        if (!string.IsNullOrEmpty(opt234Name))
+        {
+            try
+            {
+                Match m = Regex.Match(opt234Name, @"\+(\d+)%\s*may", RegexOptions.IgnoreCase);
+                if (m.Success) return int.Parse(m.Groups[1].Value);
+            }
+            catch { }
+        }
+        return 300;
+    }
+
+    private static int ParseSpecialInfoLuck(string specialInfo)
+    {
+        if (string.IsNullOrEmpty(specialInfo)) return 0;
+        string low = specialInfo.ToLowerInvariant();
+        if (!low.Contains("may mắn") && !low.Contains("may man")) return 0;
+        try
+        {
+            Match m = Regex.Match(low, @"\+(\d+)%");
+            if (m.Success) return int.Parse(m.Groups[1].Value);
+        }
+        catch { }
+        return 0;
+    }
+
+    /// <summary>
+    /// Hàm thuần tính % May Mắn chuẩn ground-truth game NRO (tách tham số để Tier-1 test 100%):
+    /// 1) Trang bị đang mặc: opt[236] (+#% May mắn) & opt[206] (Vật phẩm hiếm rơi từ quái +#%).
+    /// 2) Set Gohan 5 món (opt[233] >= 5 món): +300% May mắn (opt[234]) + bonus Pan VIP (1921: +50%).
+    /// 3) Combo Pháo hoa NRO (1965) + Tiến Sĩ Buma: +50% May mắn.
+    /// 4) Danh hiệu Tay nhanh hơn não (modPartId == 254 hoặc TrackedTitleExpiryMs > nowMs cho Sư phụ, không cộng đúp nếu đã có opt[236] trên item 1673).
+    /// 5) Cỏ bốn lá (IconClover = 13618, +100% — chỉ tính cho Sư phụ).
+    /// 6) Nội tại có dòng May mắn (chỉ tính cho Sư phụ).
+    /// </summary>
+    public static int ComputeLuckPercentCore(
+        Item[] body,
+        int modPartId,
+        bool isSelf,
+        bool hasCloverBuff,
+        bool hasTrackedTitle,
+        int trackedTitleLuck,
+        string opt234TemplateName,
+        string specialInfo)
     {
         int total = 0;
-        if (HasBuffIcon(IconClover))
+        int gohanPieces = 0;
+        bool hasTitleOpt236OnBody = false;
+        bool hasPanVipWithout236 = false;
+        bool hasFireworkWithout236 = false;
+        bool hasDrBuma = false;
+
+        if (body != null)
         {
-            total += 100;
-        }
-        long nowMs = TimeUtils.GetCurrentTimeMillis();
-        if (ch != null && (ch.danhHieuEff || TrackedTitleExpiryMs > nowMs))
-        {
-            total += (TrackedTitleLuck > 0 ? TrackedTitleLuck : 20);
-        }
-        if (ch != null && ch.arrItemBody != null)
-        {
-            for (int i = 0; i < ch.arrItemBody.Length; i++)
+            for (int i = 0; i < body.Length; i++)
             {
-                Item it = ch.arrItemBody[i];
-                if (it == null || it.itemOption == null) continue;
-                for (int j = 0; j < it.itemOption.Length; j++)
+                Item it = body[i];
+                if (it == null) continue;
+                int tid = it.template != null ? it.template.id : -1;
+                int ttype = it.template != null ? it.template.type : -1;
+                bool itemHasGohan = false;
+                bool itemHas236 = false;
+
+                if (it.template != null && !string.IsNullOrEmpty(it.template.name))
                 {
-                    ItemOption opt = it.itemOption[j];
-                    if (opt == null || opt.optionTemplate == null) continue;
-                    string oname = opt.optionTemplate.name;
-                    if (!string.IsNullOrEmpty(oname))
+                    string nlow = it.template.name.ToLowerInvariant();
+                    if ((nlow.Contains("tiến sĩ") || nlow.Contains("tien si")) && (nlow.Contains("buma") || nlow.Contains("bulma")))
                     {
-                        string low = oname.ToLowerInvariant();
-                        if (low.Contains("may mắn") || low.Contains("may man"))
+                        hasDrBuma = true;
+                    }
+                }
+
+                if (it.itemOption != null)
+                {
+                    for (int j = 0; j < it.itemOption.Length; j++)
+                    {
+                        ItemOption opt = it.itemOption[j];
+                        if (opt == null || opt.optionTemplate == null) continue;
+                        int oid = opt.optionTemplate.id;
+                        if (oid == 236 || oid == 206)
                         {
                             total += opt.param;
+                            if (oid == 236) itemHas236 = true;
+                        }
+                        else if (oid == 233)
+                        {
+                            itemHasGohan = true;
                         }
                     }
                 }
+
+                if (itemHasGohan) gohanPieces++;
+                if (itemHas236 && (tid == ItemTitleFastHand || ttype == 36)) hasTitleOpt236OnBody = true;
+                if (tid == ItemPanVip && !itemHas236) hasPanVipWithout236 = true;
+                if (tid == ItemFireworkNro && !itemHas236) hasFireworkWithout236 = true;
             }
         }
+
+        if (gohanPieces >= 5)
+        {
+            total += ParseGohanSetLuckBonus(opt234TemplateName);
+            if (hasPanVipWithout236) total += 50;
+        }
+        if (hasFireworkWithout236 && hasDrBuma)
+        {
+            total += 50;
+        }
+
+        bool hasFastHandPart = (modPartId == PartTitleFastHand) || (isSelf && hasTrackedTitle);
+        if (hasFastHandPart && !hasTitleOpt236OnBody)
+        {
+            total += (trackedTitleLuck > 0 ? trackedTitleLuck : 20);
+        }
+
+        if (isSelf && hasCloverBuff)
+        {
+            total += 100;
+        }
+
+        if (isSelf)
+        {
+            total += ParseSpecialInfoLuck(specialInfo);
+        }
+
         return total;
+    }
+
+    /// <summary>Tính tổng % May Mắn chuẩn game NRO (KHÔNG dùng ch.danhHieuEff vốn luôn true).</summary>
+    public static int ComputeLuckPercent(Char ch)
+    {
+        if (ch == null) return 0;
+        bool isSelf = object.ReferenceEquals(ch, Char.GetChar());
+        long nowMs = TimeUtils.GetCurrentTimeMillis();
+        string opt234Name = null;
+        try
+        {
+            GameScr scr = GameScr.getNpcTask();
+            if (scr != null && scr.iOptionTemplates != null && scr.iOptionTemplates.Length > 234 && scr.iOptionTemplates[234] != null)
+            {
+                opt234Name = scr.iOptionTemplates[234].name;
+            }
+        }
+        catch { }
+
+        return ComputeLuckPercentCore(
+            ch.arrItemBody,
+            ch.modPartId,
+            isSelf,
+            isSelf && HasBuffIcon(IconClover),
+            isSelf && TrackedTitleExpiryMs > nowMs,
+            TrackedTitleLuck,
+            opt234Name,
+            isSelf ? Panel.specialInfo : null);
     }
 }

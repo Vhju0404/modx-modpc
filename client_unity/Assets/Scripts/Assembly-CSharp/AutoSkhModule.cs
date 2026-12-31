@@ -97,6 +97,7 @@ public sealed class AutoSkhModule
     {
         if (string.IsNullOrEmpty(text)) return;
         AutoSkhLootFilter.Shared.OnServerInfo(text);
+        shop.OnServerInfo(text);
         if (!isActive) return;
         string low = text.ToLowerInvariant();
         if (low.Contains("rương đồ đã đầy") || low.Contains("ruong do da day"))

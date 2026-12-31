@@ -675,6 +675,12 @@ public static void HandleConsignment(Message a) {
             if (chatBox != null)
             {
                 chatBox.isShow = false;
+                if (chatBox.tfChat != null) chatBox.tfChat.setFocus(false);
+                if (GameCanvas.currentDialog == GameCanvas.msgdlg)
+                {
+                    GameCanvas.CloseMenu();
+                }
+                AutoItemUseIterator.StopActive(null);
                 string title = reader.ReadStringAlt();
                 sbyte count = (sbyte)reader.ReadByteAlt();
                 if (GameDialog.instance != null)
@@ -1556,11 +1562,11 @@ public static void HandleConsignment(Message a) {
                 return;
             }
             Res.outz("t Indxe= " + page);
-            screen.intArray_lzo[(int)page] = (int)(sbyte)reader.ReadByteAlt();
+            screen.intArray_lzo[(int)page] = (int)reader.ReadByteAlt();
             Res.outz("max page= " + screen.intArray_lzo[(int)page] + " curr page= " + page);
             if (screen.intArray_lzp != null && page < screen.intArray_lzp.Length)
             {
-                screen.intArray_lzp[(int)page] = (int)(sbyte)reader.ReadByteAlt();
+                screen.intArray_lzp[(int)page] = (int)reader.ReadByteAlt();
             }
             else
             {

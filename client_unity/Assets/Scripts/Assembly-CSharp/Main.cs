@@ -43,6 +43,11 @@ private int frameCount; // 0x20
 private float deltaTime; // 0x24
 private float fpsInterval; // 0x28
 public int fps; // 0x2C
+private int lastMousePollFrame = -1;
+private int lastWheelEventFrame = -1;
+private int lastPumpFrame = -1;
+private int lastFixedFrame = -1;
+private int fixedCallsInFrame = 0;
 
 // Methods
 
@@ -57,6 +62,7 @@ private void Start() {
         Thread.CurrentThread.Name = "Main";
     }
     Application.runInBackground = true;
+    Time.maximumDeltaTime = 0.06f;
     useGUILayout = false;
     Main.mainThreadName = Thread.CurrentThread.Name;
     Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("vi-VN");
@@ -172,25 +178,37 @@ private void OnGUI() {
     if (9 < fixedTick)
     {
         Event current = Event.current;
-        if (!Main.isPC && current != null && current.type == EventType.Layout)
+        if (current != null && current.type == EventType.Layout)
         {
             return;
         }
         checkInput();
-        MainThreadDispatcher.instance.Update();
-        Socks5Session.SendLoop();
-        Session_ME2.processReceivedMessages();
-        if (current != null && current.type.Equals(EventType.Repaint) && updateTick >= paintTick)
+        int curFrame = Time.frameCount;
+        if (lastPumpFrame != curFrame)
         {
-            try
+            lastPumpFrame = curFrame;
+            MainThreadDispatcher.instance.Update();
+            Socks5Session.SendLoop();
+            Session_ME2.processReceivedMessages();
+        }
+        if (current != null && current.type.Equals(EventType.Repaint))
+        {
+            if (updateTick - paintTick > 4)
             {
-                ServerConfig.manager.PaintTop(Main.g);
-                paintTick = paintTick + 1;
-                Main.g.CreateLineMaterial();
+                paintTick = updateTick - 1;
             }
-            catch (Exception e)
+            if (updateTick >= paintTick)
             {
-                UnityEngine.Debug.LogException(e);
+                try
+                {
+                    ServerConfig.manager.PaintTop(Main.g);
+                    paintTick = paintTick + 1;
+                    Main.g.CreateLineMaterial();
+                }
+                catch (Exception e)
+                {
+                    UnityEngine.Debug.LogException(e);
+                }
             }
         }
     }
@@ -260,6 +278,17 @@ public static void closeKeyBoard() {
 
 // RVA: 0x1EE640 Offset: 0x1ED240 VA: 0x101EE640
 private void FixedUpdate() {
+    int curFrame = Time.frameCount;
+    if (lastFixedFrame != curFrame)
+    {
+        lastFixedFrame = curFrame;
+        fixedCallsInFrame = 0;
+    }
+    if (fixedCallsInFrame >= 2 && 9 < fixedTick)
+    {
+        return;
+    }
+    fixedCallsInFrame++;
     fixedTick = fixedTick + 1;
     if (9 < fixedTick)
     {
@@ -269,54 +298,96 @@ private void FixedUpdate() {
     }
 }
 
+private void OnApplicationFocus(bool hasFocus) {
+    if (!hasFocus)
+    {
+        try
+        {
+            GameCanvas.updateBG();
+            GameCanvas.clearKeyPressed();
+            GameCanvas.keyAsciiPress = 0;
+            GameCanvas.isPointerDown = false;
+            GameCanvas.isPointerJustRelease = false;
+            GameCanvas.isPointerClick = false;
+        }
+        catch { }
+    }
+}
+
 // RVA: 0x1EFB90 Offset: 0x1EE790 VA: 0x101EFB90
 private void checkInput() {
-    if (Input.GetMouseButtonDown(0))
+    Event ev = Event.current;
+    int curFrame = Time.frameCount;
+    if (lastMousePollFrame != curFrame)
     {
-        Vector3 pos = Input.mousePosition;
-        ServerConfig.manager.handlePointerPress((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
-    }
-    if (Input.GetMouseButton(0))
-    {
-        Vector3 pos = Input.mousePosition;
-        ServerConfig.manager.handlePointerMove((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
-    }
-    if (Input.GetMouseButtonUp(0))
-    {
-        Vector3 pos = Input.mousePosition;
-        ServerConfig.manager.pointerDragged((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
-    }
-    if (Input.GetMouseButtonDown(1))
-    {
-        Vector3 pos = Input.mousePosition;
-        ServerConfig.manager.pointerMouse((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
-    }
-    if (Input.GetMouseButton(1))
-    {
-        Vector3 pos = Input.mousePosition;
-        ServerConfig.manager.handlePointerDrag((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
-    }
-    if (Input.GetMouseButtonUp(1))
-    {
-        Vector3 pos = Input.mousePosition;
-        ServerConfig.manager.pointerPressed((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
-    }
-    if (Event.current != null && Event.current.type == EventType.KeyDown)
-    {
-        if (TField.instance != null && TField.instance.isFocused && TField.instance.HandleUnityKeyDown(Event.current))
+        lastMousePollFrame = curFrame;
+        if (Input.GetMouseButtonDown(0))
         {
-            Event.current.Use();
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.handlePointerPress((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
+        }
+        if (Input.GetMouseButton(0))
+        {
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.handlePointerMove((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
+        }
+        if (Input.GetMouseButtonUp(0))
+        {
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.pointerDragged((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
+        }
+        if (Input.GetMouseButtonDown(1))
+        {
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.pointerMouse((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
+        }
+        if (Input.GetMouseButton(1))
+        {
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.handlePointerDrag((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
+        }
+        if (Input.GetMouseButtonUp(1))
+        {
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.pointerPressed((int)(pos.x / mGraphics.zoomLevel), (int)((Screen.height - pos.y) / mGraphics.zoomLevel) + mGraphics.addYWhenOpenKeyBoard);
+        }
+        if (Main.isPC)
+        {
+            Vector3 pos = Input.mousePosition;
+            ServerConfig.manager.updateMousePosition((int)pos.x / mGraphics.zoomLevel, (Screen.height - (int)pos.y) / mGraphics.zoomLevel);
+        }
+    }
+    if (Main.isPC && ev != null && ev.type == EventType.ScrollWheel)
+    {
+        float dy = ev.delta.y;
+        if (dy != 0f)
+        {
+            int step = dy < 0f ? 1 : -1;
+            int mag = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(dy) / 3f), 1, 4);
+            lastWheelEventFrame = curFrame;
+            ServerConfig.manager.scrollMouse(step * mag);
+            ev.Use();
             return;
         }
-        if (Event.current.keyCode == KeyCode.Escape)
+    }
+    if (ev != null && ev.type == EventType.KeyDown)
+    {
+        TField activeTf = TField.ResolveActiveFocusedField();
+        if (activeTf != null && activeTf.HandleUnityKeyDown(ev))
+        {
+            ev.Use();
+            return;
+        }
+        if (ev.keyCode == KeyCode.Escape)
         {
             if (GameCanvas.currentDialog != null && GameCanvas.currentDialog.center != null && GameCanvas.currentDialog.center.idAction == 0x22b2) { GameCanvas.CloseMenu(); return; }
+            if (GameDialog.instance != null && GameDialog.instance.isVisible) { GameDialog.instance.Method_Close(); return; }
             if (DialogWindow.instance != null && DialogWindow.instance.isShown) { DialogWindow.instance.Close(); return; }
             if (GameCanvas.menu != null && GameCanvas.menu.showMenu) { GameCanvas.menu.showMenu = false; return; }
             if (GlassAutoMenu.instance != null && GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Close(); return; }
             if (!Main.isPC && GameCanvas.panel != null && GameCanvas.panel.isShow) { GameCanvas.panel.closePanel(); return; }
         }
-        else if (Event.current.keyCode == KeyCode.Insert)
+        else if (ev.keyCode == KeyCode.Insert)
         {
             if (AutoController.instance != null) AutoController.instance.OpenMenu();
             return;
@@ -324,12 +395,12 @@ private void checkInput() {
     }
     if (Input.anyKeyDown)
     {
-        if (Event.current.type == EventType.KeyDown)
+        if (ev != null && ev.type == EventType.KeyDown)
         {
-            int key = KeyCodeMap.MapKeyCode(Event.current.keyCode);
+            int key = KeyCodeMap.MapKeyCode(ev.keyCode);
             if (Input.GetKey((KeyCode)0x130) || Input.GetKey((KeyCode)0x12f))
             {
-                KeyCode keyCode = Event.current.keyCode;
+                KeyCode keyCode = ev.keyCode;
                 if (keyCode == (KeyCode)0x2d)
                 {
                     key = 0x5f;
@@ -345,23 +416,23 @@ private void checkInput() {
             }
         }
     }
-    if (Event.current.type == EventType.KeyUp)
+    if (ev != null && ev.type == EventType.KeyUp)
     {
-        int key = KeyCodeMap.MapKeyCode(Event.current.keyCode);
+        int key = KeyCodeMap.MapKeyCode(ev.keyCode);
         if (key != 0)
         {
             ServerConfig.manager.keyReleased(key);
         }
     }
-    if (Main.isPC)
+    if (Main.isPC && lastWheelEventFrame != curFrame)
     {
         float axis = Input.GetAxis("Mouse ScrollWheel");
-        ServerConfig.manager.scrollMouse((int)(axis * 10f));
-        Vector3 pos = Input.mousePosition;
-        float posX = pos.x;
-        pos = Input.mousePosition;
-        float posY = pos.y;
-        ServerConfig.manager.updateMousePosition((int)posX / mGraphics.zoomLevel, (Screen.height - (int)posY) / mGraphics.zoomLevel);
+        if (axis != 0f)
+        {
+            lastWheelEventFrame = curFrame;
+            int step = axis > 0f ? Math.Max(1, Mathf.RoundToInt(axis * 10f)) : Math.Min(-1, Mathf.RoundToInt(axis * 10f));
+            ServerConfig.manager.scrollMouse(step);
+        }
     }
 }
 

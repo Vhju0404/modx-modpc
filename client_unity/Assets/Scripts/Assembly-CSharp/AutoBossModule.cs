@@ -262,28 +262,28 @@ public AutoBossModule() {
     row1.width = 160;
     row1.height = mScreen.ITEM_HEIGHT + 2;
     row1.inputType = TField.TYPE_NUMERIC;
-    row1.maxLength = 12;
+    row1.maxLength = 15;
     bossListInput = row1.SetText(lastAttackTime.ToString());
     SubmitIconButton row2 = new SubmitIconButton(this, 10);
     row2.hintText = "hp";
     row2.width = 160;
     row2.height = mScreen.ITEM_HEIGHT + 2;
     row2.inputType = TField.TYPE_NUMERIC;
-    row2.maxLength = 12;
+    row2.maxLength = 15;
     excludeListInput = row2.SetText(minHp.ToString());
     SubmitIconButton row3 = new SubmitIconButton(this, 6);
     row3.hintText = "tên boss cách nhau bằng dấu ','";
     row3.width = 160;
     row3.height = mScreen.ITEM_HEIGHT + 2;
     row3.inputType = TField.TYPE_ANY;
-    row3.maxLength = 12;
+    row3.maxLength = 500;
     hpBelowInput = row3.SetText(string.Join(",", selectedBossNames));
     SubmitIconButton row4 = new SubmitIconButton(this, 7);
     row4.hintText = "tên boss cách nhau bằng dấu ','";
     row4.width = 160;
     row4.height = mScreen.ITEM_HEIGHT + 2;
     row4.inputType = TField.TYPE_ANY;
-    row4.maxLength = 12;
+    row4.maxLength = 500;
     hpAboveInput = row4.SetText(string.Join(",", excludedBossNames));
 }
 

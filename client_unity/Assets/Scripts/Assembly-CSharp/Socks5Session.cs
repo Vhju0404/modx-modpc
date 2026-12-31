@@ -178,7 +178,9 @@ public void SendMessageQueued(Message a) {
 
 // RVA: 0x27BD60 Offset: 0x27A960 VA: 0x1027BD60
 public static void SendLoop() {
-    while (true)
+    int processed = 0;
+    const int MaxMessagesPerFrame = 48;
+    while (processed < MaxMessagesPerFrame)
     {
         Message msg;
         if (!sendQueue.TryDequeue(out msg))
@@ -209,6 +211,7 @@ public static void SendLoop() {
             }
             return;
         }
+        processed++;
         try
         {
             if (messageHandler != null)
@@ -264,6 +267,7 @@ private void connectWorker() {
   }
   catch (Exception ex)
   {
+    FreshDnsResolver.Invalidate(host);
     if (string.IsNullOrEmpty(MobileTcpConnector.LastError))
     {
       MobileTcpConnector.LastError = ex.GetType().Name + ": " + ex.Message;
@@ -864,9 +868,26 @@ public void ConnectTo(string a, int b) {
         }
         tcpClient = localTcp;
     }
+    string proxyTarget = FreshDnsResolver.ResolveTargetForProxy(a);
     string proxyErr;
-    if (!ProxyTunnelHelper.ConnectViaProxy(localTcp, proxy, a, b, out proxyErr))
+    bool proxyOk = ProxyTunnelHelper.ConnectViaProxy(localTcp, proxy, proxyTarget, b, out proxyErr);
+    bool proxyRejectedTarget = !string.IsNullOrEmpty(proxyErr) && (proxyErr.Contains("từ chối") || proxyErr.Contains("REP="));
+    if (!proxyOk && proxyRejectedTarget && !string.Equals(proxyTarget, a, StringComparison.OrdinalIgnoreCase))
     {
+        FreshDnsResolver.Invalidate(a);
+        try { localTcp.Close(); } catch { }
+        localTcp = new TcpClient();
+        localTcp.NoDelay = true;
+        lock (writeLock)
+        {
+            if (sessionGen != myGen || !isRunning) { try { localTcp.Close(); } catch { } return; }
+            tcpClient = localTcp;
+        }
+        proxyOk = ProxyTunnelHelper.ConnectViaProxy(localTcp, proxy, a, b, out proxyErr);
+    }
+    if (!proxyOk)
+    {
+        FreshDnsResolver.Invalidate(a);
         string rotNotice;
         if (ProxyTunnelHelper.OnProxyConnectOutcome(ac, false, out rotNotice))
         {
@@ -875,6 +896,7 @@ public void ConnectTo(string a, int b) {
         UnityEngine.Debug.Log("Kết Nối Proxy Thất Bại: " + proxyErr);
         goto connectFailed;
     }
+    ServerDirectoryHelper.EnableTcpKeepAlive(localTcp);
     string okNotice;
     ProxyTunnelHelper.OnProxyConnectOutcome(ac, true, out okNotice);
     UnityEngine.Debug.Log("Đã Kết Nối Proxy!");

@@ -3,11 +3,108 @@
 // đặt con trỏ theo vị trí click, bôi đen bằng chuột/double-click/Shift+mũi tên,
 // ←/→/Home/End/Backspace/Delete (lặp phím mượt), Ctrl+A/C/X/V, cuộn ngang theo con trỏ.
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public partial class TField
 {
     public bool IsDraggingSelect { get { return isDraggingSelect; } }
+
+    public void MarkActiveForTests(int frame)
+    {
+        lastActiveFrame = frame;
+    }
+
+    public static bool IsFieldActiveInUi(TField tf, int currentFrame)
+    {
+        if (tf == null || !tf.isFocused) return false;
+        if (currentFrame > 0 && (currentFrame - tf.lastActiveFrame) > 2)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    private static bool WidgetOwnsField(UIWidget w, TField tf)
+    {
+        if (w == null || tf == null) return false;
+        if (w is EditableValueItem && ((EditableValueItem)w).inputHelper == tf) return true;
+        if (w is IntValueItem && ((IntValueItem)w).inputHelper == tf) return true;
+        if (w is LongValueItem && ((LongValueItem)w).inputHelper == tf) return true;
+        if (w is FloatValueItem && ((FloatValueItem)w).inputHelper == tf) return true;
+        if (w.children != null)
+        {
+            for (int i = 0; i < w.children.Length; i++)
+            {
+                if (WidgetOwnsField(w.children[i], tf)) return true;
+            }
+        }
+        return false;
+    }
+
+    public static TField ResolveActiveFocusedField()
+    {
+        TField tf = TField.instance;
+        if (tf == null) return null;
+        if (!tf.isFocused)
+        {
+            TField.instance = null;
+            return null;
+        }
+        // Kiểm tra cứng container đang thực sự mở trên màn hình để không bao giờ kẹt focus sau khi đóng bảng
+        bool ownedByVisibleUi = false;
+        if (DialogWindow.instance != null && DialogWindow.instance.isShown)
+        {
+            List<UIWidget> items = DialogWindow.instance.items;
+            if (items != null)
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (WidgetOwnsField(items[i], tf)) { ownedByVisibleUi = true; break; }
+                }
+            }
+        }
+        if (!ownedByVisibleUi && GameDialog.instance != null && GameDialog.instance.isVisible && GameDialog.instance.buttons != null)
+        {
+            for (int i = 0; i < GameDialog.instance.buttons.Length; i++)
+            {
+                if (GameDialog.instance.buttons[i] == tf) { ownedByVisibleUi = true; break; }
+            }
+        }
+        if (!ownedByVisibleUi && GameCanvas.currentDialog != null && GameCanvas.currentDialog == GameCanvas.inputDlg && GameCanvas.inputDlg != null && GameCanvas.inputDlg.tfInput == tf)
+        {
+            ownedByVisibleUi = true;
+        }
+        if (!ownedByVisibleUi && ChatTextField.Instance() != null && ChatTextField.Instance().isShow && ChatTextField.Instance().tfChat == tf)
+        {
+            ownedByVisibleUi = true;
+        }
+        if (!ownedByVisibleUi && AutoController.instance != null && AutoController.instance.bh_jon != null && AutoController.instance.bh_jon.isShow && AutoController.instance.bh_jon.tfChat == tf)
+        {
+            ownedByVisibleUi = true;
+        }
+        if (!ownedByVisibleUi && GameCanvas.panel != null && GameCanvas.panel.isShow && GameCanvas.panel.chatTField != null && GameCanvas.panel.chatTField.isShow && GameCanvas.panel.chatTField.tfChat == tf)
+        {
+            ownedByVisibleUi = true;
+        }
+        if (!ownedByVisibleUi && GameCanvas.panel2 != null && GameCanvas.panel2.isShow && GameCanvas.panel2.chatTField != null && GameCanvas.panel2.chatTField.isShow && GameCanvas.panel2.chatTField.tfChat == tf)
+        {
+            ownedByVisibleUi = true;
+        }
+        if (!ownedByVisibleUi && (GameCanvas.currentScreen is LoginScr || GameCanvas.currentScreen is CreateCharScr || GameCanvas.currentScreen is RegisterScreen || GameCanvas.currentScreen is MoneyCharge))
+        {
+            ownedByVisibleUi = IsFieldActiveInUi(tf, Time.frameCount);
+        }
+        if (!ownedByVisibleUi)
+        {
+            tf.isFocused = false;
+            tf.selAnchor = -1;
+            tf.isDraggingSelect = false;
+            TField.instance = null;
+            return null;
+        }
+        return tf;
+    }
 
     protected string GetVisualSourceText()
     {

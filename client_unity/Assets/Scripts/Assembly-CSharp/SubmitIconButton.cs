@@ -88,7 +88,7 @@ public override void clear() {
         finishedDragThisFrame = false;
         if (HasSelection())
         {
-            isFocused = true;
+            setFocus(true);
             return;
         }
     }
@@ -97,7 +97,7 @@ public override void clear() {
         if (GameCanvas.isPointer(x - 0x14 + width, y, 0x28, height))
         {
             setDau();
-            isFocused = true;
+            setFocus(true);
             return;
         }
     }
@@ -106,7 +106,7 @@ public override void clear() {
         HandlePointerFocusAndSelect(GameCanvas.px);
         return;
     }
-    setFocused(false);
+    setFocus(false);
     selAnchor = -1;
 }
 

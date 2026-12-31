@@ -2502,7 +2502,7 @@ public void createMap(Message a) {
                 string[] parts = Res.SplitString(str, "\n", 0);
                 if (kind == 2)
                 {
-                    GameCanvas.panel.intArray_lzo[g] = a.dis.ReadByte();
+                    GameCanvas.panel.intArray_lzo[g] = a.dis.ReadByte() & 0xff;
                 }
                 if (parts.Length == 2)
                 {
@@ -3051,6 +3051,8 @@ public void createMap(Message a) {
             GameCanvas.debug("SA2", 2);
             string msg = a.dis.ReadString();
             MaintenanceGuard.OnServerNotice(msg);
+            AutoItemUseIterator.OnServerInfo(msg);
+            AutoSkhModule.instance.OnServerInfo(msg);
             GameCanvas.ShowInfo(msg);
             TopNotifyBanner.Stop();
             LoginScr.isContinueToLogin = false;
@@ -3078,6 +3080,7 @@ public void createMap(Message a) {
             GameCanvas.debug("SA3", 2);
             string sysText = a.dis.ReadString();
             MaintenanceGuard.OnServerNotice(sysText);
+            AutoItemUseIterator.OnServerInfo(sysText);
             AutoSkhModule.instance.OnServerInfo(sysText);
             if (GameScr.ds_hvx != null)
             {

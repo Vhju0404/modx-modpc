@@ -519,7 +519,7 @@ public override void doFirePet() {
                     {
                         string cap = string.Concat(mResources.receive_upper, "\n", mResources.free);
                         vec.Add(new Command(cap, (ICommandHandler)(object)this, 3000, item));
-                        vec.Add(new Command("Mua Nhiều", (AutoItemModule)(object)AutoItemModule.instance, 8, (object)(ushort)item.template.id));
+                        vec.Add(new Command("Mua Nhiều", (AutoItemModule)(object)AutoItemModule.instance, 8, new AutoItemBuyRequest(item, 0)));
                     }
                     else
                     {
@@ -560,14 +560,14 @@ public override void doFirePet() {
                         string[] parts = new string[] { mResources.buy_with, "\n", Res.FormatLong((long)item.buyCoin), "\n", mResources.XU };
                         vec.Add(new Command(string.Concat(parts), (ICommandHandler)(object)this, 3000, item));
                         string cap2 = string.Concat("Mua Nhiều\n", Res.FormatLong((long)item.buyCoin), " Vàng/1");
-                        vec.Add(new Command(cap2, (AutoItemModule)(object)AutoItemModule.instance, 8, item));
+                        vec.Add(new Command(cap2, (AutoItemModule)(object)AutoItemModule.instance, 8, new AutoItemBuyRequest(item, 0)));
                     }
                     if (0 < item.buyGold)
                     {
                         string[] parts = new string[] { mResources.buy_with, "\n", Res.FormatLong((long)item.buyGold), "\n", mResources.LUONG };
                         vec.Add(new Command(string.Concat(parts), (ICommandHandler)(object)this, 0xbb9, item));
                         string cap2 = string.Concat("Mua Nhiều\n", Res.FormatLong((long)item.buyGold), " Ngọc/1");
-                        vec.Add(new Command(cap2, (AutoItemModule)(object)AutoItemModule.instance, 8, item));
+                        vec.Add(new Command(cap2, (AutoItemModule)(object)AutoItemModule.instance, 8, new AutoItemBuyRequest(item, 1)));
                     }
                 }
             }
@@ -772,7 +772,9 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
         w = 0x6c;
     }
     int x = self.X + self.W + 2;
-    a.FillRect(x, self.Y + 0x32, w, 0xbe);
+    string[] skhLines = string.IsNullOrEmpty(ch.xuStr) ? null : mFont.tahoma_7_yellow.WrapText(ch.xuStr, w - 10);
+    int boxH = 0xc8 + (skhLines != null ? skhLines.Length * 10 + 4 : 0);
+    a.FillRect(x, self.Y + 0x32, w, boxH);
     DrawTextBox(a, "HP:", NinjaUtil.getDate2(ch.cMaxHP), x, 0x32, w);
     DrawTextBox(a, "MP:", NinjaUtil.getDate2(ch.cMaxMP), x, 0x3c, w);
     DrawTextBox(a, "Sức Đánh:", NinjaUtil.getDate2(ch.attackPower), x, 0x46, w);
@@ -794,11 +796,10 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
     DrawTextBox(a, "Vàng Rơi Từ Quái:", string.Concat(NinjaUtil.getDate2((long)ch.goldDropRate), "%"), x, 0xb4, w);
     int luckPct = AutoSkhLootFilter.ComputeLuckPercent(ch);
     DrawTextBox(a, "May Mắn:", string.Concat(NinjaUtil.getDate2((long)luckPct), "%"), x, 0xbe, w);
-    if (string.IsNullOrEmpty(ch.xuStr))
+    if (skhLines == null || skhLines.Length == 0)
     {
         return;
     }
-    string[] lines = mFont.tahoma_7_yellow.WrapText(ch.xuStr, w - 10);
     mFont font;
     if (GameCanvas.gameTick % 0x1e < 0xf)
     {
@@ -809,7 +810,7 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
         font = mFont.tahoma_7_white;
     }
     int y = 0xbe;
-    for (int i = 0; i < lines.Length; i++)
+    for (int i = 0; i < skhLines.Length; i++)
     {
         int xoff = 10;
         if (i == 0)
@@ -817,7 +818,7 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
             xoff = 5;
         }
         y = y + 10;
-        font.drawString(a, lines[i], x + xoff, y, 0);
+        font.drawString(a, skhLines[i], x + xoff, y, 0);
     }
     } catch {
     }

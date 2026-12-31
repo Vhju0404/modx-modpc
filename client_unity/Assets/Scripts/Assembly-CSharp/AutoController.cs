@@ -1412,6 +1412,7 @@ public int GetComputedValue(int a) {
 // RVA: 0x194350 Offset: 0x192F50 VA: 0x10194350
 public void hideChatDialog() {
     bh_jon.isShow = false;
+    if (bh_jon.tfChat != null) bh_jon.tfChat.setFocus(false);
 }
 
 // RVA: 0x193490 Offset: 0x192090 VA: 0x10193490

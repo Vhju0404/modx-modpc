@@ -53,8 +53,8 @@ public void handleKeyPress(int a) {
 
 // RVA: 0x3FE800 Offset: 0x3FD400 VA: 0x103FE800
 public void scrollBy(int a) {
-  if (0 < maxScrollY) {
-    targetScrollY = targetScrollY + a * -10;
+  if (0 < maxScrollY && a != 0) {
+    targetScrollY = Math.Max(0, Math.Min(maxScrollY, targetScrollY - a * 28));
   }
   return;
 }
@@ -222,7 +222,7 @@ public void Update() {
     {
         if (GameCanvas.isPointerDown && GameCanvas.isPointerJustRelease && GameCanvas.isPointerClick)
         {
-            isShown = false;
+            Close();
             GameCanvas.resetBg();
             return;
         }

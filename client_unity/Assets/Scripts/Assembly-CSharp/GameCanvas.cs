@@ -693,8 +693,9 @@ public void handlePointerPress(int a, int b) {
 
 // RVA: 0x395950 Offset: 0x394550 VA: 0x10395950
 public static void CloseMenu() {
-    if (GameCanvas.inputDlg != null) {
+    if (GameCanvas.inputDlg != null && GameCanvas.inputDlg.tfInput != null) {
         GameCanvas.inputDlg.tfInput.maxLength = 500;
+        GameCanvas.inputDlg.tfInput.setFocus(false);
     }
     GameCanvas.currentDialog = null;
     TopNotifyBanner.Stop();
@@ -781,17 +782,24 @@ public static Image LoadImage(string a) {
 // RVA: 0x393630 Offset: 0x392230 VA: 0x10393630
 public void scrollMouse(int a) {
     GameCanvas.pXYScrollMouse = a;
-    if (GameCanvas.panel != null) {
-        if (((Panel)(object)GameCanvas.panel).isShow) {
-            ((Panel)(object)GameCanvas.panel).scrollByMouseWheel(a);
-        }
+    if (a == 0) {
+        return;
     }
     if (GameCanvas.currentScreen is GameScr) {
         if (DialogWindow.instance.isShown) {
             DialogWindow.instance.scrollBy(a);
-        } else if (GlassAutoMenu.instance.IsShown) {
-            GlassAutoMenu.instance.ScrollBy(a);
+            return;
         }
+        if (GlassAutoMenu.instance.IsShown) {
+            GlassAutoMenu.instance.ScrollBy(a);
+            return;
+        }
+    }
+    if (GameCanvas.panel != null && ((Panel)(object)GameCanvas.panel).isShow) {
+        ((Panel)(object)GameCanvas.panel).scrollByMouseWheel(a);
+    }
+    if (GameCanvas.panel2 != null && ((Panel)(object)GameCanvas.panel2).isShow) {
+        ((Panel)(object)GameCanvas.panel2).scrollByMouseWheel(a);
     }
 }
 
