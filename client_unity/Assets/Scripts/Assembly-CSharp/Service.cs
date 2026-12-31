@@ -1630,18 +1630,9 @@ public void attackMobAndChar(MyVector a, MyVector b, int c) {
     myWriter writer = null;
     if (a.Size() >= 1 && b.Size() >= 1)
     {
-        if (c == 1)
-        {
-            msg = new Message((sbyte)-4);
-        }
-        else if (c == 2)
-        {
-            msg = new Message((sbyte)0x43);
-        }
-        if (msg == null)
-        {
-            return;
-        }
+        if (c == 1) msg = new Message((sbyte)-4);
+        else if (c == 2) msg = new Message((sbyte)0x43);
+        if (msg == null) return;
         writer = msg.writer();
             writer.WriteByteValue(a.Size());
             for (int i = 0; i < a.Size(); i++)
@@ -1693,6 +1684,7 @@ public void attackMobAndChar(MyVector a, MyVector b, int c) {
         Char ch = Char.GetChar();
         writer.WriteByteValue(ch.cDir & 0xff);
         session.SendMessageQueued(msg);
+        if (a.Size() >= 1) TrainSessionTracker.Shared.OnAttackVectorSent(a, TimeUtils.GetCurrentTimeMillis());
     }
     }
     catch (Exception)
@@ -1720,6 +1712,7 @@ public void Method_Attack(Mob mob) {
     Char ch = Char.GetChar();
     writer.WriteByteValue(ch.cDir & 0xff);
     session.SendMessageQueued(msg);
+    if (mob != null) TrainSessionTracker.Shared.BeginAttackMobBatch(mob.mobId, TimeUtils.GetCurrentTimeMillis());
     } catch { }
 }
 
@@ -2209,6 +2202,7 @@ public void useItem(sbyte a, sbyte b, sbyte c, short d) {
                 writer.writeShort(d);
             }
             session.SendMessageQueued(msg);
+            if (a == 0) AutoDropManager.Shared.NotifyExternalUseItem(TimeUtils.GetCurrentTimeMillis());
             return;
         } catch (Exception) { }
     } finally {

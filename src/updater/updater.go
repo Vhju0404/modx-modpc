@@ -137,6 +137,10 @@ func runUpdateWithClient(ctx context.Context, downloadURL, destDir string, clien
 	if err := validateURL(cleanURL); err != nil {
 		return 0, err
 	}
+	if err := CheckWritableBeforeUpdate(destDir); err != nil {
+		emit(Progress{Stage: "error", Percent: 0, Message: err.Error()})
+		return 0, err
+	}
 	if client == nil {
 		client = &http.Client{Timeout: httpTimeout}
 	}
@@ -154,20 +158,35 @@ func runUpdateWithClient(ctx context.Context, downloadURL, destDir string, clien
 	_ = tmpFile.Close()
 	defer os.Remove(tmpPath)
 
-	emit(Progress{Stage: "downloading", Percent: 0, Message: "Đang kết nối máy chủ cập nhật MOD X · H TEAM..."})
-	if err := downloadFile(ctx, client, cleanURL, tmpPath, emit); err != nil {
+	emit(Progress{Stage: "downloading", Percent: 0, Message: "Đang kiểm tra bản phát hành mới nhất MOD X · H TEAM..."})
+	resolvedURL, releaseTag := resolveLatestGitHubReleaseAsset(ctx, client, cleanURL)
+	if releaseTag != "" {
+		emit(Progress{Stage: "downloading", Percent: 2, Message: fmt.Sprintf("Phát hiện bản %s — đang tải gói cập nhật...", releaseTag)})
+	}
+	if err := downloadFile(ctx, client, resolvedURL, tmpPath, emit); err != nil {
 		emit(Progress{Stage: "error", Message: err.Error()})
 		return 0, err
 	}
 
+	if err := CheckWritableBeforeUpdate(destDir); err != nil {
+		emit(Progress{Stage: "error", Percent: 85, Message: err.Error()})
+		return 0, err
+	}
 	emit(Progress{Stage: "extracting", Percent: 90, Message: "Đang giải nén bản cập nhật..."})
-	extracted, err := extractZipSafe(tmpPath, destDir, currentExeBaseName())
+	extracted, selfSwapped, err := extractZipSafeWithSwapInfo(tmpPath, destDir, currentExeBaseName(), maxUpdateZipBytes, maxZipEntries)
 	if err != nil {
 		emit(Progress{Stage: "error", Message: err.Error()})
 		return 0, err
 	}
 
-	msg := fmt.Sprintf("Cập nhật hoàn tất (%d tệp đã được giải nén)", extracted)
+	tagNote := ""
+	if releaseTag != "" {
+		tagNote = " [" + releaseTag + "]"
+	}
+	msg := fmt.Sprintf("Cập nhật hoàn tất%s (%d tệp đã được giải nén)", tagNote, extracted)
+	if selfSwapped {
+		msg = fmt.Sprintf("Cập nhật hoàn tất%s (%d tệp, đã nâng cấp cả QLTK) — hãy tắt QLTK mở lại để áp dụng!", tagNote, extracted)
+	}
 	emit(Progress{Stage: "done", Percent: 100, Message: msg})
 	return extracted, nil
 }
@@ -221,7 +240,7 @@ func downloadFile(ctx context.Context, client *http.Client, downloadURL, destPat
 				}
 			}
 			now := time.Now()
-			if pct != lastPct || now.Sub(lastEmit) >= progressEmitInterval {
+			if emit != nil && (pct != lastPct || now.Sub(lastEmit) >= progressEmitInterval) {
 				lastPct = pct
 				lastEmit = now
 				emit(Progress{
@@ -248,23 +267,29 @@ func extractZipSafe(zipPath, destDir, skipExeLower string) (int, error) {
 }
 
 func extractZipSafeWithLimit(zipPath, destDir, skipExeLower string, maxTotalBytes int64, maxEntries int) (int, error) {
+	count, _, err := extractZipSafeWithSwapInfo(zipPath, destDir, skipExeLower, maxTotalBytes, maxEntries)
+	return count, err
+}
+
+func extractZipSafeWithSwapInfo(zipPath, destDir, skipExeLower string, maxTotalBytes int64, maxEntries int) (int, bool, error) {
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return 0, fmt.Errorf("tệp zip cập nhật bị hỏng: %w", err)
+		return 0, false, fmt.Errorf("tệp zip cập nhật bị hỏng: %w", err)
 	}
 	defer reader.Close()
 
 	if len(reader.File) > maxEntries {
-		return 0, fmt.Errorf("tệp zip vượt quá giới hạn %d mục (chống Zip Bomb)", maxEntries)
+		return 0, false, fmt.Errorf("tệp zip vượt quá giới hạn %d mục (chống Zip Bomb)", maxEntries)
 	}
 
 	absDest, err := filepath.Abs(destDir)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	prefix := strings.TrimRight(absDest, string(os.PathSeparator)) + string(os.PathSeparator)
 
 	count := 0
+	selfSwapped := false
 	var totalExtracted int64
 	for _, f := range reader.File {
 		entryName := strings.ReplaceAll(f.Name, "\\", "/")
@@ -277,18 +302,18 @@ func extractZipSafeWithLimit(zipPath, destDir, skipExeLower string, maxTotalByte
 		targetPath := filepath.Join(absDest, filepath.FromSlash(trimmedName))
 		cleanTarget := filepath.Clean(targetPath)
 		if cleanTarget != absDest && !strings.HasPrefix(cleanTarget, prefix) {
-			return count, fmt.Errorf("phát hiện đường dẫn nguy hiểm trong tệp zip: %s", f.Name)
+			return count, selfSwapped, fmt.Errorf("phát hiện đường dẫn nguy hiểm trong tệp zip: %s", f.Name)
 		}
 		relPath, err := filepath.Rel(absDest, cleanTarget)
 		if err != nil {
-			return count, fmt.Errorf("đường dẫn tệp zip không hợp lệ: %s", f.Name)
+			return count, selfSwapped, fmt.Errorf("đường dẫn tệp zip không hợp lệ: %s", f.Name)
 		}
 		if isHardProtectedUserData(relPath, isDir) {
-			return count, fmt.Errorf("từ chối ghi đè dữ liệu người dùng được bảo vệ trong tệp zip: %s", f.Name)
+			return count, selfSwapped, fmt.Errorf("từ chối ghi đè dữ liệu người dùng được bảo vệ trong tệp zip: %s", f.Name)
 		}
 		if isDir {
 			if err := os.MkdirAll(cleanTarget, 0o755); err != nil {
-				return count, err
+				return count, selfSwapped, err
 			}
 			continue
 		}
@@ -297,21 +322,30 @@ func extractZipSafeWithLimit(zipPath, destDir, skipExeLower string, maxTotalByte
 				continue
 			}
 		}
-		if skipExeLower != "" && strings.ToLower(filepath.Base(cleanTarget)) == skipExeLower {
-			continue
-		}
 		remaining := maxTotalBytes - totalExtracted
 		if remaining <= 0 {
-			return count, errors.New("tổng dung lượng giải nén vượt giới hạn an toàn (chống Zip Bomb)")
+			return count, selfSwapped, errors.New("tổng dung lượng giải nén vượt giới hạn an toàn (chống Zip Bomb)")
+		}
+		if skipExeLower != "" && strings.EqualFold(filepath.Base(cleanTarget), skipExeLower) {
+			written, swapped, swapErr := extractExecutableWithSelfSwap(f, cleanTarget, remaining)
+			totalExtracted += written
+			if swapErr != nil {
+				return count, selfSwapped, swapErr
+			}
+			if swapped {
+				selfSwapped = true
+			}
+			count++
+			continue
 		}
 		written, err := extractSingleFile(f, cleanTarget, remaining)
 		totalExtracted += written
 		if err != nil {
-			return count, err
+			return count, selfSwapped, err
 		}
 		count++
 	}
-	return count, nil
+	return count, selfSwapped, nil
 }
 
 func isHardProtectedUserData(relPath string, isDir bool) bool {

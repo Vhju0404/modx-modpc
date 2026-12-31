@@ -26,6 +26,8 @@ public static class TrainFarmOptimizer
     private static int s_hoverLastY;
     private static long s_hoverSinceMs;
     private static int s_hoverDir = HoverKeepPx;
+    private static long s_lastFastMoveMs;
+    private const long FastMoveGateMs = 60L;
 
     private static void SyncMapContext()
     {
@@ -38,6 +40,8 @@ public static class TrainFarmOptimizer
             s_lastAttackHp = -1;
             s_sameMobMissCount = 0;
             s_hoverSinceMs = 0;
+            s_lastFastMoveMs = 0;
+            TrainSessionTracker.Shared.OnMapOrZoneChanged();
         }
     }
 
@@ -224,18 +228,98 @@ public static class TrainFarmOptimizer
         return best;
     }
 
-    public static Skill PickBestTrainSkill(Char me)
+    public static long GetTrueSkillCooldownMs(Skill sk)
     {
-        if (me == null || GameScr.keySkill == null) return null;
+        if (sk == null) return 0L;
+        return sk.coolDown > 0 ? (long)sk.coolDown : sk.GetCooldownDuration();
+    }
+
+    public static bool IsSkillReadyForAuto(Skill sk, long nowMs)
+    {
+        if (sk == null || sk.template == null) return false;
+        long cd = TrainSessionTracker.Shared.ComputeAdaptiveCooldown(sk.template.type, GetTrueSkillCooldownMs(sk));
+        return (nowMs - sk.lastTimeUseThisSkill) >= cd;
+    }
+
+    public static bool IsAttackSkillForAuto(Skill sk)
+    {
+        if (sk == null || sk.template == null) return false;
+        SkillTemplate tmpl = sk.template;
+        if (tmpl.isBuffToPlayer() || tmpl.skillKind == 3 || tmpl.skillKind == 4) return false;
+        sbyte t = tmpl.type;
+        return t != 6 && t != 7 && t != 8 && t != 10 && t != 11
+            && t != 12 && t != 13 && t != 14 && t != 19 && t != 21;
+    }
+
+    private static int GetLearnedSkillCount(Char me)
+    {
+        if (me != null && me.vSkill != null && me.vSkill.Size() > 0) return me.vSkill.Size();
+        return GameScr.keySkill != null ? GameScr.keySkill.Length : 0;
+    }
+
+    private static Skill GetLearnedSkillAt(Char me, int index)
+    {
+        if (me != null && me.vSkill != null && me.vSkill.Size() > 0) return me.vSkill.Get(index) as Skill;
+        return GameScr.keySkill != null && index >= 0 && index < GameScr.keySkill.Length ? GameScr.keySkill[index] : null;
+    }
+
+    public static Skill PickBestReadyAttackSkill(Char me, Mob target, long nowMs, out bool hasAnySelectedAttackSkill)
+    {
+        hasAnySelectedAttackSkill = false;
+        int total = GetLearnedSkillCount(me);
+        if (me == null || total == 0) return null;
+
         Skill best = null;
         int bestScore = int.MinValue;
-        for (int i = 0; i < GameScr.keySkill.Length; i++)
+        Skill readyPunch = null;
+        for (int i = 0; i < total; i++)
         {
-            Skill sk = GameScr.keySkill[i];
-            if (sk == null || sk.paintCanNotUseSkill || sk.template == null || sk.template.icon_nes == null) continue;
-            if (!sk.template.icon_nes.value) continue;
+            Skill sk = GetLearnedSkillAt(me, i);
+            if (sk == null || sk.template == null || sk.template.icon_nes == null || !sk.template.icon_nes.value) continue;
+            if (!IsAttackSkillForAuto(sk)) continue;
+            hasAnySelectedAttackSkill = true;
+            if (!IsSkillReadyForAuto(sk, nowMs)) continue;
             if (me.cMP < sk.GetRemainCooldown()) continue;
             sbyte t = sk.template.type;
+            if (t == 9 && me.cMaxHP > 0 && me.cHP * 100 <= me.cMaxHP * 35) continue;
+
+            if ((t == 0 || t == 2 || t == 4) && readyPunch == null) readyPunch = sk;
+            int score = Math.Max(1, sk.maxFight) * 100 - sk.coolDown / 50;
+            if (t == 0 || t == 2 || t == 4 || t == 17) score += 60;
+            if (best == null || score > bestScore)
+            {
+                bestScore = score;
+                best = sk;
+            }
+        }
+
+        if (readyPunch != null && best != null && best != readyPunch && target != null && target.mp > 0 && me.attackPower > 0)
+        {
+            long finishThresh = Math.Max(1L, (me.attackPower * 55L) / 100L);
+            if ((target.mp <= 1 || target.mp <= finishThresh) && (GameScr.autoCombatOn || IsWithinAttackRange(me, target, readyPunch)))
+            {
+                return readyPunch;
+            }
+        }
+        return best;
+    }
+
+    public static Skill PickBestTrainSkill(Char me)
+    {
+        int total = GetLearnedSkillCount(me);
+        if (me == null || total == 0) return null;
+        long nowMs = TimeUtils.GetCurrentTimeMillis();
+        Skill best = null;
+        int bestScore = int.MinValue;
+        for (int i = 0; i < total; i++)
+        {
+            Skill sk = GetLearnedSkillAt(me, i);
+            if (sk == null || sk.template == null || sk.template.icon_nes == null) continue;
+            if (!sk.template.icon_nes.value) continue;
+            if (!IsSkillReadyForAuto(sk, nowMs)) continue;
+            if (me.cMP < sk.GetRemainCooldown()) continue;
+            sbyte t = sk.template.type;
+            if (t == 9 && me.cMaxHP > 0 && me.cHP * 100 <= me.cMaxHP * 35) continue;
             if (t == 0x13 && me.protectEff) continue;
             if (t == 0x0D && me.isMonkey > 0) continue;
             if (t == 0x0C && me.bossTimerEnd > 0) continue;
@@ -399,6 +483,131 @@ public static class TrainFarmOptimizer
             || (Math.Abs(me.cx - target.x) <= rx && Math.Abs(me.cy - target.y) <= effRy);
     }
 
+    public static Mob SelectNextRespawningMob(AutoTrainModule train)
+    {
+        Char me = Char.GetChar();
+        if (me == null || GameScr.ll_hqd == null || GameScr.ll_hqd.Size() == 0) return null;
+        Mob earliestDead = null;
+        long bestDeathMs = long.MaxValue;
+        int bestDeadDist = int.MaxValue;
+        Mob fallbackDead = null;
+        int fallbackDist = int.MaxValue;
+
+        for (int i = 0; i < GameScr.ll_hqd.Size(); i++)
+        {
+            Mob m = (Mob)GameScr.ll_hqd.Get(i);
+            if (m == null || m.isMobMe) continue;
+            if (!m.isDie && m.mp > 0 && m.status != 0 && m.status != 1) continue;
+            if (train != null)
+            {
+                if (!GameScr.autoCombatOn && train.skipSuperMob != null && train.skipSuperMob.value && m.isBigBoss()) continue;
+                if (!train.CanTrainOnMap(m)) continue;
+            }
+            int ax, ay;
+            GetMobAnchor(m, out ax, out ay);
+            int dist = Math.Abs(me.cx - ax) + Math.Abs(me.cy - ay);
+            if (m.maxMp > 0)
+            {
+                if (m.maxMp < bestDeathMs || (m.maxMp == bestDeathMs && dist < bestDeadDist))
+                {
+                    bestDeathMs = m.maxMp;
+                    bestDeadDist = dist;
+                    earliestDead = m;
+                }
+            }
+            else if (dist < fallbackDist)
+            {
+                fallbackDist = dist;
+                fallbackDead = m;
+            }
+        }
+        return earliestDead != null ? earliestDead : fallbackDead;
+    }
+
+    public static bool ShouldBlockFastPosition(AutoTrainModule train)
+    {
+        if (train == null) return true;
+        if (train.itemFilter != null && train.itemFilter.sellingInProgress) return true;
+        if (train.progressTracker != null && train.progressTracker.isReady) return true;
+        if (train.conditionChecker != null && train.conditionChecker.alwaysPass) return true;
+        if (AutoMapEngine.instance != null && (AutoMapEngine.instance.IsMapLoadingSafe() || AutoMapEngine.instance.targetMapId != -1 || AutoMapEngine.instance.isMoving || AutoMapEngine.instance.runningCoroutine != null)) return true;
+        if (TileMap.mapID == 0xB5 && train.amuletBuyInterval > 0 && !ItemTime.HasBuff(0x3BFF)) return true;
+        if (train.gobackState != null && train.gobackState.kb_jsq != null && train.gobackState.kb_jsq.value)
+        {
+            if (train.gobackState.CanGoBack()) return true;
+            bool stayPrivate = train.usePrivateTicket != null && train.usePrivateTicket.value && AutoTrainModule.IsInPrivateTicketMap();
+            bool stayCold = train.useColdItem != null && train.useColdItem.value && (TileMap.ll_nqu == null || TileMap.ll_nqu.Size() <= 0)
+                && (TileMap.mapID == 0x9B || TileMap.mapID == 0xA5 || TileMap.mapID == 0xA6);
+            if (!stayPrivate && !stayCold && train.gobackState.savedMapId >= 0 && TileMap.mapID != train.gobackState.savedMapId) return true;
+            if (train.gobackState.kb_jsz != null && train.gobackState.kb_jsz.value && train.gobackState.savedX != -1 && train.gobackState.savedY != -1) return true;
+        }
+        return false;
+    }
+
+    private static void FastStepToStand(AutoTrainModule train, Char me, int standX, int standY, bool directTeleport, long nowMs)
+    {
+        if (train == null || me == null) return;
+        train.MarkFastMoved(nowMs);
+        int dist = Math.Abs(standX - me.cx) + Math.Abs(standY - me.cy);
+        if (directTeleport || dist <= 112)
+        {
+            train.SetRange(standX, standY);
+            return;
+        }
+        StepBoundedToward(me, standX, standY, 108, false);
+    }
+
+    public static void TryFastPositionForTrain(AutoTrainModule train, Char me, Mob aliveTarget, Skill refSkill, long nowMs)
+    {
+        if (train == null || me == null || me.meDead || me.isActionLocked || me.isResetMove || me.skillStateY) return;
+        if (me.hasStatusEff1 || me.hasStatusEff2 || me.holdEffID != 0 || TileMap.mapID == me.planet + 0x15) return;
+        if (GameScr.autoCombatOn && (train.teleportToMobDuringAuto == null || !train.teleportToMobDuringAuto.value)) return;
+        if (!GameScr.autoCombatOn && me.itemFocus != null) return;
+        if (ShouldBlockFastPosition(train)) return;
+
+        if (aliveTarget != null)
+        {
+            me.cDir = me.cx < aliveTarget.x ? 1 : -1;
+            if (!NeedsResync(aliveTarget) && IsWithinAttackRange(me, aliveTarget, refSkill))
+            {
+                StepAirHoverKeep(me);
+                return;
+            }
+            if ((nowMs - s_lastFastMoveMs) < FastMoveGateMs) return;
+            int standX, standY;
+            ComputeStandPosition(train, me, aliveTarget, out standX, out standY);
+            s_lastFastMoveMs = nowMs;
+            FastStepToStand(train, me, standX, standY, IsFlyingMob(aliveTarget) || GameScr.autoCombatOn || NeedsResync(aliveTarget), nowMs);
+            return;
+        }
+
+        // Map vừa sạch quái -> chủ động nhảy trước (Pre-Position) đón sẵn tại (xFirst, yFirst) con chết sớm nhất sắp hồi sinh!
+        Mob nextSpawn = SelectNextRespawningMob(train);
+        if (nextSpawn == null)
+        {
+            StepAirHoverKeep(me);
+            return;
+        }
+        int sx, sy;
+        GetMobAnchor(nextSpawn, out sx, out sy);
+        int maxW = TileMap.mapPixelWidth > 48 ? TileMap.mapPixelWidth - 24 : 2000;
+        sx = Math.Max(24, Math.Min(maxW, sx));
+        bool fly = IsFlyingMob(nextSpawn);
+        if (!fly)
+        {
+            int fy = FindFloorY(sx, sy);
+            if (fy > 0 && Math.Abs(fy - sy) <= 48) sy = fy;
+        }
+        if (Math.Abs(me.cx - sx) <= 18 && Math.Abs(me.cy - sy) <= 18)
+        {
+            StepAirHoverKeep(me);
+            return;
+        }
+        if ((nowMs - s_lastFastMoveMs) < FastMoveGateMs) return;
+        s_lastFastMoveMs = nowMs;
+        FastStepToStand(train, me, sx, sy, fly || GameScr.autoCombatOn, nowMs);
+    }
+
     public static void AppendAoEMobs(myWriter writer, Char me, Mob primary)
     {
         if (writer == null || me == null || primary == null || primary.isMobMe) return;
@@ -425,6 +634,7 @@ public static class TrainFarmOptimizer
                 if (Math.Abs(mx - me.cx) > rx + 8 || Math.Abs(my - me.cy) > ry + 6) continue;
             }
             writer.WriteByteValue(m.mobId);
+            TrainSessionTracker.Shared.AddAttackMobTarget(m.mobId, TimeUtils.GetCurrentTimeMillis());
             added++;
         }
     }

@@ -2,7 +2,7 @@
   <img src="build/promo_banner.png" alt="MOD X · H TEAM — Mod PC Full Auto 24/7 (Ngọc Rồng Online)" width="100%" />
 </p>
 
-# MOD X · H TEAM — Mod PC Full Auto 24/7 (v2.0.0)
+# MOD X · H TEAM — Mod PC Full Auto 24/7 (v2.0.5)
 
 Bộ công cụ quản lý đa tài khoản (**Go + Wails v2**) kết hợp Game Client Ngọc Rồng Online (**Unity `2022.3.62f2` Mono C#**) mã nguồn mở **100%** chính chủ **MOD X · H TEAM (`HX`)**.
 

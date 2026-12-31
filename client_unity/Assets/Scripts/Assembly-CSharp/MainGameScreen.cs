@@ -785,7 +785,7 @@ public void DrawCharacter(mGraphics a, Char b, bool c) {
     DrawTextBox(a, "Sát Thương Chuẩn:", string.Concat(NinjaUtil.getDate2((long)ch.optVal2), "%"), x, 0x78, w);
     DrawTextBox(a, "Sát Thương Boss:", string.Concat(NinjaUtil.getDate2((long)ch.optVal12), "%"), x, 0x82, w);
     DrawTextBox(a, "Né Đòn:", string.Concat(NinjaUtil.getDate2((long)ch.optVal13), "%"), x, 0x8c, w);
-    DrawTextBox(a, "Hút Máu:", string.Concat(NinjaUtil.getDate2((long)ch.optVal3), "%"), x, 0x96, w);
+    DrawTextBox(a, "Hút Máu:", string.Concat(NinjaUtil.getDate2((long)(ch.optVal3 + ch.optVal11)), "%"), x, 0x96, w);
     DrawTextBox(a, "Hút KI:", string.Concat(NinjaUtil.getDate2((long)ch.optVal4), "%"), x, 0xa0, w);
     int tnsm = ch.tnsmValue;
     if (flag)

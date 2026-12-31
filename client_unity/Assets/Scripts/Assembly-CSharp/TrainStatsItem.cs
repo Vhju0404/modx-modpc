@@ -1,17 +1,12 @@
 // TrainStatsItem — MOD X - H TEAM (ModX_Game).
-// Hiển thị đầy đủ thông số Log Up Vàng & Up SKH (vàng/h, thỏi vàng, SM/h, TNSM, tỉ lệ vàng rơi, May Mắn, đồ nhặt).
+// Hiển thị trọn bộ thông số Log Up Vàng & CombatAnalytics: vàng/SM/TN, đòn/phút, quái hạ/phút, tỷ lệ trúng/hụt, may mắn, đồ nhặt.
 using System;
 
 public class TrainStatsItem : UIWidget
 {
-    private static long s_trackedStartMs;
-    private static long s_startPower;
-    private static long s_startPotential;
-    private static int s_startGoldBars;
-
     public TrainStatsItem()
     {
-        height = 128;
+        height = 152;
     }
 
     public override void OnAction() { }
@@ -47,41 +42,40 @@ public class TrainStatsItem : UIWidget
         }
     }
 
+    private static string Fmt1(double v)
+    {
+        return v.ToString("0.0");
+    }
+
     public override void Draw(mGraphics a)
     {
-        AutoTrainModule module = (AutoTrainModule)(object)AutoTrainModule.instance;
         Char ch = Char.GetChar();
-        if (module == null || ch == null || module.trainStartTime == 0)
+        TrainSessionTracker tr = TrainSessionTracker.Shared;
+        if (ch == null || tr.ActiveStartMs <= 0L)
         {
-            mFont.tahoma_7b_dark.drawString(a, "Bật AutoTrain (Tàn Sát) để bắt đầu đo thống kê Up Vàng / SM.", x + 7, y + 4, 0);
+            mFont.tahoma_7b_dark.drawString(a, "Vào game hoặc bật AutoTrain để bắt đầu đo thống kê.", x + 7, y + 4, 0);
             return;
         }
-        if (s_trackedStartMs != module.trainStartTime)
-        {
-            s_trackedStartMs = module.trainStartTime;
-            s_startPower = ch.cPower;
-            s_startPotential = ch.expPercent;
-            s_startGoldBars = CountBagItem(ch, AutoSkhLootFilter.ItemGoldBar);
-        }
-        long elapsed = TimeUtils.GetCurrentTimeMillis() - module.trainStartTime;
-        if (elapsed < 0) elapsed = 0;
+        long nowMs = TimeUtils.GetCurrentTimeMillis();
+        tr.FlushExpiredAttacks(nowMs);
+        long elapsed = nowMs - tr.ActiveStartMs;
+        if (elapsed < 0L) elapsed = 0L;
         int curBars = CountBagItem(ch, AutoSkhLootFilter.ItemGoldBar);
-        int gainedBars = curBars - s_startGoldBars;
-        long rawGold = ch.xu - module.startGold;
-        long effGold = rawGold + (gainedBars > 0 ? (long)gainedBars * 500000000L : 0L);
-        long gainedPower = ch.cPower > s_startPower ? ch.cPower - s_startPower : 0L;
-        long gainedPot = ch.expPercent > s_startPotential ? ch.expPercent - s_startPotential : 0L;
-        long goldPerHour = elapsed >= 1000L ? (long)(effGold * 3600000.0 / (double)elapsed) : 0L;
-        long powerPerHour = elapsed >= 1000L ? (long)(gainedPower * 3600000.0 / (double)elapsed) : 0L;
+        long gainedGold = tr.ActiveGainedGold > 0L ? tr.ActiveGainedGold : tr.ActivePickedGold;
+        long gainedPower = tr.ActiveGainedPower;
+        long gainedPot = tr.ActiveGainedPotential;
+        long goldPerHour = TrainSessionTracker.ComputePerHour(gainedGold, elapsed);
+        long powerPerHour = TrainSessionTracker.ComputePerHour(gainedPower, elapsed);
 
-        int picked = 0;
-        if (ServerScr.instance != null && ServerScr.instance.entries != null)
-        {
-            for (int i = 0; i < ServerScr.instance.entries.Count; i++)
-            {
-                if (ServerScr.instance.entries[i].timeMillis >= module.trainStartTime) picked++;
-            }
-        }
+        int hitsSent = tr.ActiveAttacksSent;
+        int hitsLanded = tr.ActiveAttacksHit;
+        int hitsMissed = tr.ActiveAttacksMissed;
+        int mobsKilled = tr.ActiveMobsKilled;
+        double hitsPerMin = TrainSessionTracker.ComputePerMinute(hitsSent, elapsed);
+        double killsPerMin = TrainSessionTracker.ComputePerMinute(mobsKilled, elapsed);
+        double hitPct = TrainSessionTracker.ComputeHitPercent(hitsLanded, hitsMissed);
+        double missPct = (hitsLanded + hitsMissed) > 0 ? Math.Round(100.0 - hitPct, 1) : 0.0;
+
         int skhInBag;
         int starInBag;
         CountBagSkhAndStar(ch, out skhInBag, out starInBag);
@@ -89,19 +83,26 @@ public class TrainStatsItem : UIWidget
 
         int dy = y + 3;
         const int step = 12;
-        mFont.tahoma_7b_dark.drawString(a, string.Concat("Thời gian up: ", TimeUtils.FormatDurationCompact(elapsed)), x + 7, dy, 0);
+        string modeTag = tr.TrainActive ? " (AutoTrain)" : " (Phiên game)";
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Thời gian up: ", TimeUtils.FormatDurationCompact(elapsed), modeTag), x + 7, dy, 0);
         dy += step;
         mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng hiện có: ", NinjaUtil.getDate2(ch.xu), " (", curBars.ToString(), " thỏi)"), x + 7, dy, 0);
         dy += step;
-        mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng đã up: +", NinjaUtil.getDate2(effGold), "  |  TB: ", NinjaUtil.getDate2(goldPerHour), " v/h"), x + 7, dy, 0);
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng đã up: +", NinjaUtil.getDate2(gainedGold), "  |  TB: ", NinjaUtil.getDate2(goldPerHour), " v/h"), x + 7, dy, 0);
         dy += step;
         mFont.tahoma_7b_dark.drawString(a, string.Concat("SM đã up: +", NinjaUtil.getDate2(gainedPower), "  |  TB: ", NinjaUtil.getDate2(powerPerHour), " sm/h"), x + 7, dy, 0);
         dy += step;
         mFont.tahoma_7b_dark.drawString(a, string.Concat("TN đã up: +", NinjaUtil.getDate2(gainedPot), "  |  TNSM: ", ch.tnsmValue.ToString(), "%"), x + 7, dy, 0);
         dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Đòn đánh: ", NinjaUtil.getDate2(hitsSent), "  |  ", Fmt1(hitsPerMin), " đòn/phút"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Quái đã hạ: ", NinjaUtil.getDate2(mobsKilled), "  |  ", Fmt1(killsPerMin), " quái/phút"), x + 7, dy, 0);
+        dy += step;
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Trúng: ", hitsLanded.ToString(), " (", Fmt1(hitPct), "%) | Hụt: ", hitsMissed.ToString(), " (", Fmt1(missPct), "%) | +", tr.DisplayMarginMs.ToString(), "ms"), x + 7, dy, 0);
+        dy += step;
         mFont.tahoma_7b_dark.drawString(a, string.Concat("Vàng rơi: ", ch.goldDropRate.ToString(), "%  |  May mắn: ", luckPct.ToString(), "%"), x + 7, dy, 0);
         dy += step;
-        mFont.tahoma_7b_dark.drawString(a, string.Concat("Đã nhặt: ", picked.ToString(), " lượt  |  Túi: ", skhInBag.ToString(), " SKH · ", starInBag.ToString(), " Sao"), x + 7, dy, 0);
+        mFont.tahoma_7b_dark.drawString(a, string.Concat("Nhặt: ", tr.ActivePickedCount.ToString(), " lượt (+", NinjaUtil.getDate2(tr.ActivePickedGold), "v) | ", skhInBag.ToString(), " SKH · ", starInBag.ToString(), " Sao"), x + 7, dy, 0);
         dy += step;
         string mapInfo = string.Concat("Vị trí: ", AutoController.SafeMapName(TileMap.mapID), " [M", TileMap.mapID.ToString(), " K", TileMap.zoneID.ToString(), "]");
         mFont.tahoma_7b_dark.drawString(a, mapInfo, x + 7, dy, 0);

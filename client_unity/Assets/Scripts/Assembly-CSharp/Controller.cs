@@ -2648,6 +2648,7 @@ public void createMap(Message a) {
             sbyte b2 = a.dis.ReadByte();
             sbyte b3 = a.dis.ReadByte();
             string str = a.dis.ReadString();
+            if (ServerScr.instance != null && ServerScr.instance.TryHandleDropConfirm(b1, str, b2, b3)) break;
             GameCanvas.panel.AddChatLineAlt(b1, str, b2, b3);
             break;
         }
@@ -3204,14 +3205,8 @@ public void createMap(Message a) {
                     }
                 }
                 string text = a.dis.ReadString();
-                int amount = 0;
-                try
-                {
-                    amount = a.dis.readUnsignedShort();
-                }
-                catch (Exception)
-                {
-                }
+                int itemType = item.template != null ? item.template.type : -1;
+                int amount = TrainSessionTracker.ReadPickupAmount(a.dis, itemType);
                 if (!text.Equals(string.Empty))
                 {
                     if (text.Length != 1)
@@ -3255,9 +3250,11 @@ public void createMap(Message a) {
                         ServerEffect.addServerEffect(55, Char.GetChar().cx, Char.GetChar().cy, 1);
                     }
                 }
-                if (item.template != null && ServerScr.instance != null)
+                if (item.template != null)
                 {
-                    ((ServerScr)(object)ServerScr.instance).addPickupEntry(item.template.id, amount < 1 ? 1 : amount);
+                    int loggedAmt = amount < 1 ? 1 : amount;
+                    TrainSessionTracker.Shared.OnPickup(item.template.id, item.template.type, loggedAmt);
+                    if (ServerScr.instance != null) ((ServerScr)(object)ServerScr.instance).addPickupEntry(item.template.id, loggedAmt);
                 }
             }
             break;
@@ -3437,7 +3434,7 @@ public void createMap(Message a) {
         case 6:
         {
             GameCanvas.debug("SA70", 2);
-            Char.GetChar().xu = a.dis.ReadLong();
+            TrainSessionTracker.ApplyGoldSync(Char.GetChar(), a.dis.ReadLong());
             Char.GetChar().luong = a.dis.ReadInt();
             Char.GetChar().luongKhoa = a.dis.ReadInt();
             Char.GetChar().luongStr = Res.formatNumber(Char.GetChar().xu);
@@ -4187,7 +4184,7 @@ public void createMap(Message a) {
             }
             else
             {
-                if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+                AutoItemUseIterator.OnServerInfo(msg); AutoSkhModule.instance.OnServerInfo(msg); if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
             }
             break;
         }
@@ -4255,6 +4252,7 @@ public void createMap(Message a) {
         // Command 112, specType == 0 branch.
         Panel.spearcialImage = a.dis.ReadShort();
         Panel.specialInfo = a.dis.ReadString();
+        if (Char.GetChar() != null) Char.GetChar().checkDelayFallIfTooHigh();
         goto CHAIN_HEAD;
     L_10297450:
         Mob vMob_74 = null;
@@ -4336,6 +4334,7 @@ public void createMap(Message a) {
         GameCanvas.debug("SA77", 22);
         int vAmt_95 = a.dis.ReadInt();
         Char.GetChar().xu = Char.GetChar().xu + vAmt_95;
+        TrainSessionTracker.Shared.OnGoldDelta(vAmt_95);
         Char.GetChar().luongStr = Res.formatNumber(Char.GetChar().xu);
         string vText_95 = string.Concat(vAmt_95 < 1 ? string.Empty : "+", NinjaUtil.getDate2(vAmt_95));
         GameScr.addFlyText(vText_95, Char.GetChar().cx, Char.GetChar().cy - Char.GetChar().ch - 10, 0, -2, mFont.YELLOW);
@@ -4499,6 +4498,7 @@ public void createMap(Message a) {
         {
             long vLong_12 = a.dis.ReadLong();
             bool vBool_12 = a.dis.ReadBool();
+            TrainSessionTracker.Shared.OnMobDie(vMob_12.mobId, vLong_12, TimeUtils.GetCurrentTimeMillis());
             string vText_12 = string.Concat("-", NinjaUtil.getDate2(vLong_12));
             GameScr.addFlyText(vText_12, vMob_12.x, vMob_12.y - vMob_12.h, 0, -2, vBool_12 ? 101 : 100);
             if (!IsConnected())
@@ -4630,6 +4630,7 @@ public void createMap(Message a) {
         {
             return;
         }
+        TrainSessionTracker.Shared.OnMobHit(vMob_9.mobId, vMob_9.mp, vLong_9, TimeUtils.GetCurrentTimeMillis());
         if (vLong_9 > 1)
         {
             vMob_9.stopMoving();
@@ -4924,6 +4925,7 @@ public void createMap(Message a) {
             Char.GetChar().cPower = Char.GetChar().cPower + vAmt_3;
             Char.GetChar().expPercent = Char.GetChar().expPercent + vAmt_3;
         }
+        TrainSessionTracker.Shared.OnPowerPotentialDelta(vType, vAmt_3);
         Char.GetChar().applyCharLevelPercent();
         if (Char.GetChar().cTypePk == 3) goto L_102980D1;
         string vText_3 = string.Concat(vAmt_3 < 1 ? string.Empty : "+", NinjaUtil.getDate2(vAmt_3));
@@ -6038,7 +6040,7 @@ public void HandleUpdateMap(Message a) {
                 GameCanvas.CloseMenu();
                 GameScr.getNpcTask().updateClickToArrow();
                 string msg = a.dis.ReadStringAlt();
-                if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+                AutoItemUseIterator.OnServerInfo(msg); AutoSkhModule.instance.OnServerInfo(msg); if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
             }
             else if (kind == 36)
             {
@@ -7120,7 +7122,7 @@ public void HandleLoadSkill(Message a) {
                 {
                     GameCanvas.debug("SA23", 2);
                     a.flag = true;
-                    Char.GetChar().xu = a.dis.ReadLong();
+                    TrainSessionTracker.ApplyGoldSync(Char.GetChar(), a.dis.ReadLong());
                     Char.GetChar().luong = a.dis.ReadInt();
                     Char.GetChar().cHP = a.dis.ReadLong();
                     Char.GetChar().cMP = a.dis.ReadLong();

@@ -593,7 +593,7 @@ static AutoController() {
     timerScanBooks = "auto-book";
     timerZoneChange = "auto-zone";
     version = "0.2.8";
-    versionSuffix = "(MOD X)";
+    versionSuffix = "(MOD X v2.0.5)";
     footerText = "MOD X - H TEAM";
     websiteUrl = "";
     longArray_jqo = new long[] { 5000000L, 10000000L, 20000000L, 40000000L, 60000000L, 90000000L, 120000000L, 150000000L, 180000000L, 500000000L };
@@ -2046,7 +2046,7 @@ public void stopAutoCrackBall() {
 // RVA: 0x192BE0 Offset: 0x1917E0 VA: 0x10192BE0
 public void LoadGreetingConfig() {
     sessionStartTime = TimeUtils.GetCurrentTimeMillis();
-    AutoSettingsPersistHelper.SafeReload(() => PetPowerRateTracker.Reset());
+    AutoSettingsPersistHelper.SafeReload(() => { PetPowerRateTracker.Reset(); Char c = Char.GetChar(); TrainSessionTracker.Shared.OnWorldEnter(c != null ? c.cID : 0, sessionStartTime); });
     AutoSettingsPersistHelper.SafeReload(() => AutoMapEngine.instance.rebuildDynamicSteps());
     AutoSettingsPersistHelper.SafeReload(() => FpsSettingsModule.instance.ApplyFps());
     AutoSettingsPersistHelper.SafeReload(() => AutoFusionModule.instance.RefreshSettings());
@@ -3415,6 +3415,8 @@ public AutoController() {
 
 // RVA: 0x18A300 Offset: 0x188F00 VA: 0x1018A300
 public void Close() {
+    TrainSessionTracker.Shared.OnDisconnected();
+    AutoDropManager.Shared.Reset();
     DelayTimerManager.instance.Method_Stop();
     AutoMapEngine.instance.Close();
     AutoItemModule.instance.Close();

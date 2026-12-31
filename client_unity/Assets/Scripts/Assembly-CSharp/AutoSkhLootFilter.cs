@@ -23,6 +23,7 @@ public sealed class AutoSkhLootFilter
     public static readonly AutoSkhLootFilter Shared = new AutoSkhLootFilter();
 
     private readonly Dictionary<string, long> dropBlacklistUntilMs = new Dictionary<string, long>();
+    private readonly Dictionary<string, int> dropTimeoutCounts = new Dictionary<string, int>();
     private readonly Dictionary<string, int> sellFailCounts = new Dictionary<string, int>();
     private readonly Dictionary<string, int> storeFailCounts = new Dictionary<string, int>();
     private string lastDropKey = string.Empty;
@@ -192,13 +193,25 @@ public sealed class AutoSkhLootFilter
     public static bool IsHarmlessMetaOption(int optId)
     {
         return optId == 21   // Yêu cầu sức mạnh
+            || optId == 31   // Số lượng #
             || optId == 37   // Số lần đã ký gửi
             || optId == 73   // Dòng rỗng placeholder trên đồ trắng
             || optId == 86   // Ký gửi vàng
             || optId == 87   // Ký gửi ngọc
+            || optId == 154  // Không thể bán lại
             || optId == 218  // Dòng ngăn cách "---------"
             || optId == 232  // Số lần giao dịch còn lại
             || optId == 235; // Số lần ký gửi còn lại
+    }
+
+    /// <summary>Khóa cứng vật phẩm tối quan trọng (không vứt nhầm kể cả gõ lộn ID): Đậu thần, Porata, Thỏi vàng, TĐLT, Capsule.</summary>
+    public static bool IsProtectedEssentialItem(int tplId, int equipType)
+    {
+        if (equipType == 6) return true;
+        return tplId == 454 || tplId == 921 || tplId == 1884
+            || tplId == ItemGoldBar
+            || tplId == 521 || tplId == 1523 || tplId == 1524
+            || tplId == 193 || tplId == 194;
     }
 
     /// <summary>
@@ -220,6 +233,10 @@ public sealed class AutoSkhLootFilter
             ItemOption opt = opts[i];
             if (opt == null || opt.optionTemplate == null) continue;
             int id = opt.optionTemplate.id;
+            if ((id == 72 || id == 102 || id == 107) && opt.param <= 0)
+            {
+                continue;
+            }
             if (IsHarmlessMetaOption(id) || IsAllowedBaseStatForEquipType(equipType, id))
             {
                 continue;
@@ -232,7 +249,8 @@ public sealed class AutoSkhLootFilter
 
     /// <summary>
     /// Kiểm tra an toàn cho Auto Vứt Đồ (`ServerScr`):
-    /// - Vật phẩm thường (đá nâng cấp, nho, rác...): cho vứt trừ khi bị khóa (opt 30) hoặc nâng cấp.
+    /// - Vật phẩm thường (đá nâng cấp, nho, NRB 931, quả châu 1460, rác sự kiện...): đã nằm trong D/S ID vứt
+    ///   thì cho vứt kể cả có `opt[30]` (Không giao dịch) hay HSD, chỉ khóa cứng Đậu/Porata/Thỏi vàng/TĐLT/Capsule.
     /// - Trang bị (type 0..4): TUYỆT ĐỐI không vứt SKH, đồ nâng cấp/Ấn/khóa/HSD, đồ thần (ID>=555), hoặc đồ có chỉ số phụ thêm.
     /// - minStarsToKeep == 0: CHỈ vứt đồ trắng tinh (`IsPlainWhiteEquipment`).
     /// - minStarsToKeep > 0: giữ mọi món >= N sao và chỉ vứt đồ < N sao không có chỉ số phụ thêm.
@@ -244,15 +262,7 @@ public sealed class AutoSkhLootFilter
         if (equipType < 0 || equipType > 4)
         {
             if (item.upgrade > 0) return false;
-            if (item.itemOption != null)
-            {
-                for (int i = 0; i < item.itemOption.Length; i++)
-                {
-                    ItemOption opt = item.itemOption[i];
-                    if (opt != null && opt.optionTemplate != null && opt.optionTemplate.id == 30) return false;
-                }
-            }
-            return true;
+            return !IsProtectedEssentialItem(item.template.id, equipType);
         }
         if (item.template.id >= 555) return false;
         if (IsSkh(item) || HasLockedOrExpiryOrUpgrade(item)) return false;
@@ -268,7 +278,7 @@ public sealed class AutoSkhLootFilter
                 ItemOption opt = item.itemOption[i];
                 if (opt == null || opt.optionTemplate == null) continue;
                 int id = opt.optionTemplate.id;
-                if (id == 102 || id == 107 || IsHarmlessMetaOption(id) || IsAllowedBaseStatForEquipType(equipType, id))
+                if ((id == 72 && opt.param <= 0) || id == 102 || id == 107 || IsHarmlessMetaOption(id) || IsAllowedBaseStatForEquipType(equipType, id))
                 {
                     continue;
                 }
@@ -313,7 +323,7 @@ public sealed class AutoSkhLootFilter
 
     public void Prune(Item[] bag, long nowMs)
     {
-        if (bag == null || (dropBlacklistUntilMs.Count == 0 && sellFailCounts.Count == 0 && storeFailCounts.Count == 0)) return;
+        if (bag == null || (dropBlacklistUntilMs.Count == 0 && dropTimeoutCounts.Count == 0 && sellFailCounts.Count == 0 && storeFailCounts.Count == 0)) return;
         HashSet<string> alive = new HashSet<string>();
         for (int i = 0; i < bag.Length; i++)
         {
@@ -335,6 +345,7 @@ public sealed class AutoSkhLootFilter
                 for (int i = 0; i < staleDrop.Count; i++) dropBlacklistUntilMs.Remove(staleDrop[i]);
             }
         }
+        PruneDict(dropTimeoutCounts, alive);
         PruneDict(sellFailCounts, alive);
         PruneDict(storeFailCounts, alive);
     }
@@ -373,6 +384,36 @@ public sealed class AutoSkhLootFilter
             return false;
         }
         return true;
+    }
+
+    public void SetLastDropCandidate(Item item, int idx, long nowMs)
+    {
+        string key = BagKey(item, idx);
+        if (string.IsNullOrEmpty(key)) return;
+        lastDropKey = key;
+        lastDropSentMs = nowMs;
+    }
+
+    public void RecordDropTimeout(Item item, int idx, long nowMs)
+    {
+        string key = BagKey(item, idx);
+        if (string.IsNullOrEmpty(key)) return;
+        int fails;
+        fails = dropTimeoutCounts.TryGetValue(key, out fails) ? (fails + 1) : 1;
+        if (fails >= 4)
+        {
+            dropBlacklistUntilMs[key] = nowMs + 12000L;
+            dropTimeoutCounts.Remove(key);
+        }
+        else
+        {
+            dropTimeoutCounts[key] = fails;
+        }
+    }
+
+    public void ClearDropTimeout(string key)
+    {
+        if (!string.IsNullOrEmpty(key)) dropTimeoutCounts.Remove(key);
     }
 
     public void RecordDropAttempt(Item item, int idx)
@@ -421,7 +462,7 @@ public sealed class AutoSkhLootFilter
 
     public void MarkLastDropRejected(long nowMs)
     {
-        if (!string.IsNullOrEmpty(lastDropKey) && (nowMs - lastDropSentMs) <= 2500L)
+        if (!string.IsNullOrEmpty(lastDropKey) && (nowMs - lastDropSentMs) <= 4500L)
         {
             dropBlacklistUntilMs[lastDropKey] = nowMs + 300000L;
         }

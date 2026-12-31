@@ -3,8 +3,8 @@ using System;
 
 public static class PetPowerRateTracker
 {
-    private const int MAX_SAMPLES = 64;
-    private const long WINDOW_MS = 60000L;
+    private const int MAX_SAMPLES = 128;
+    private const long WINDOW_MS = 120000L;
     private const long SAMPLE_INTERVAL_MS = 1000L;
     private const long MIN_ELAPSED_MS = 1000L;
     private const double MS_PER_HOUR = 3600000.0;

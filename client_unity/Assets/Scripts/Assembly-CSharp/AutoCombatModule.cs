@@ -51,6 +51,8 @@ public BoolHolder flagExitWhenTrainingSkill; // 0x74
 public long lastGuardCheckTime; // 0x78
 private long cooldownEndTime; // 0x80
 public long lastSpecialSkillTime; // 0x88
+private long lastAttackPacketSentMs;
+private const long MinInterSkillGapMs = 90L;
 
 // Methods
 
@@ -1176,121 +1178,92 @@ private void TickAutoStun() {
 // RVA: 0x1B01B0 Offset: 0x1AEDB0 VA: 0x101B01B0
 public void CastSkill() {
     Char me = Char.GetChar();
-    if (me == null) return;
-    if (me.meDead)
-    {
-        return;
-    }
-    if (me.cHP <= 0)
-    {
-        return;
-    }
-    if (me.status == 14)
-    {
-        return;
-    }
-    if (me.status == 5)
-    {
-        return;
-    }
-    Skill cur = me.myskill;
-    if (cur == null || cur.template == null)
-    {
-        return;
-    }
-    SkillTemplate tmpl = cur.template;
-    if (tmpl.skillKind == 3)
-    {
-        return;
-    }
-    if (tmpl.type == 10)
-    {
-        return;
-    }
-    if (tmpl.type == 11)
-    {
-        return;
-    }
-    if (cur.paintCanNotUseSkill)
-    {
-        return;
-    }
+    if (me == null || me.meDead || me.cHP <= 0 || me.status == 14 || me.status == 5) return;
+    GameScr npcTask = GameScr.getNpcTask();
+    if (npcTask == null) return;
+
     long now = TimeUtils.GetCurrentTimeMillis();
-    if (tmpl.type == 7)
+    AutoTrainModule trMod = AutoTrainModule.instance;
+    bool trainActive = trMod != null && trMod.boolSetting_juf != null && trMod.boolSetting_juf.value
+        && AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Train);
+
+    Mob target = me.mobFocus;
+    bool targetValid = npcTask.isMobAttackable(target) && (!trainActive || TrainFarmOptimizer.IsMobAliveValid(trMod, target));
+    if (!targetValid && trainActive && !me.isActionLocked && (GameScr.autoCombatOn || me.itemFocus == null))
     {
-        if (flagSelfHealOnHealSkill.value)
+        Mob fastPre = TrainFarmOptimizer.SelectBestMob(trMod, me);
+        if (fastPre != null && npcTask.isMobAttackable(fastPre))
         {
-            if (now - lastSpecialSkillTime < 1000)
-            {
-                return;
-            }
-            cur.lastTimeUseThisSkill = now;
-            cur.paintCanNotUseSkill = true;
-            SendSkillPacket(me);
+            me.mobFocus = fastPre;
+            target = fastPre;
+            targetValid = true;
+        }
+        else
+        {
+            target = null;
+            targetValid = false;
+        }
+    }
+
+    if (trainActive && !npcTask.isCharging() && !me.skillStateY)
+    {
+        TrainFarmOptimizer.TryFastPositionForTrain(trMod, me, targetValid ? target : null, me.myskill, now);
+        if ((now - lastAttackPacketSentMs) < MinInterSkillGapMs) return;
+        bool hasSelectedAtk;
+        Skill readyAtk = TrainFarmOptimizer.PickBestReadyAttackSkill(me, target, now, out hasSelectedAtk);
+        if (readyAtk != null)
+        {
+            if (me.myskill != readyAtk) npcTask.UseSkill(readyAtk, true);
+        }
+        else if (hasSelectedAtk)
+        {
             return;
         }
     }
-    long cd;
-    if (tmpl.type == 0x14 || tmpl.type == 0x16 || tmpl.type == 7 || tmpl.type == 0x12 || tmpl.type == 0x17)
+
+    Skill cur = me.myskill;
+    if (cur == null || cur.template == null) return;
+    SkillTemplate tmpl = cur.template;
+    if (tmpl.skillKind == 3 || tmpl.type == 10 || tmpl.type == 11) return;
+    if (!trainActive && cur.paintCanNotUseSkill) return;
+
+    if (tmpl.type == 7 && flagSelfHealOnHealSkill.value)
     {
-        cd = cur.GetCooldownDuration() + 500;
-    }
-    else
-    {
-        cd = GetSkillCooldown(cur);
-    }
-    if (now - cur.lastTimeUseThisSkill <= cd)
-    {
+        if (now - lastSpecialSkillTime < 1000) return;
+        cur.lastTimeUseThisSkill = now;
+        cur.paintCanNotUseSkill = true;
+        SendSkillPacket(me);
         return;
     }
-    GameScr npcTask = GameScr.getNpcTask();
-    if (npcTask == null)
+
+    long cd = (tmpl.type == 0x14 || tmpl.type == 0x16 || tmpl.type == 7 || tmpl.type == 0x12 || tmpl.type == 0x17)
+        ? (TrainFarmOptimizer.GetTrueSkillCooldownMs(cur) + 500L)
+        : GetSkillCooldown(cur);
+    if (now - cur.lastTimeUseThisSkill < cd) return;
+
+    if (!npcTask.isMobAttackable(target) && trainActive && !me.isActionLocked && (GameScr.autoCombatOn || me.itemFocus == null))
     {
-        return;
+        Mob fastNext = TrainFarmOptimizer.SelectBestMob(trMod, me);
+        if (fastNext != null && npcTask.isMobAttackable(fastNext) && (GameScr.autoCombatOn || TrainFarmOptimizer.IsWithinAttackRange(me, fastNext, cur)))
+        {
+            me.mobFocus = fastNext;
+            target = fastNext;
+        }
     }
-    Mob target = me.mobFocus;
     if (!npcTask.isMobAttackable(target))
     {
         Char other = me.charFocus;
-        if (other == null)
-        {
-            return;
-        }
-        if (!IsStunTarget(other))
-        {
-            return;
-        }
-        if (cur.coolDown < 1000)
-        {
-            cur.lastTimeUseThisSkill = now;
-            SendSkillPacket(other);
-            return;
-        }
-        if (cur.dx * 5 / 3 <= Math.Abs(other.cx - me.cx))
-        {
-            return;
-        }
-        if (cur.dx * 5 / 3 <= Math.Abs(other.cy - me.cy))
-        {
-            return;
-        }
+        if (other == null || !IsStunTarget(other)) return;
+        if (cur.coolDown >= 1000 && (cur.dx * 5 / 3 <= Math.Abs(other.cx - me.cx) || cur.dx * 5 / 3 <= Math.Abs(other.cy - me.cy))) return;
         cur.lastTimeUseThisSkill = now;
+        lastAttackPacketSentMs = now;
         SendSkillPacket(other);
         return;
     }
-    if (GameScr.autoCombatOn)
-    {
-        if (!TrainFarmOptimizer.OnAttackMob(target, now)) return;
-        cur.lastTimeUseThisSkill = now;
-        SendSkillPacket(target);
-        return;
-    }
-    if (!TrainFarmOptimizer.IsWithinAttackRange(me, target, cur))
-    {
-        return;
-    }
+    if (!GameScr.autoCombatOn && !TrainFarmOptimizer.IsWithinAttackRange(me, target, cur)) return;
     if (!TrainFarmOptimizer.OnAttackMob(target, now)) return;
     cur.lastTimeUseThisSkill = now;
+    lastAttackPacketSentMs = now;
     SendSkillPacket(target);
 }
 
@@ -1324,17 +1297,7 @@ public void MoveToPosition(int a, int b) {
 
 // RVA: 0x1B0700 Offset: 0x1AF300 VA: 0x101B0700
 private long GetSkillCooldown(Skill a) {
-    SkillTemplate t = a.template;
-    if (t.type != 0x14 && t.type != 0x16 && t.type != 7 && t.type != 0x12 && t.type != 0x17)
-    {
-        long cd = a.GetCooldownDuration();
-        if (cd * 6 > 2074)
-        {
-            return cd * 6 / 5;
-        }
-        return 415;
-    }
-    return a.GetCooldownDuration() + 500;
+    return TrainSessionTracker.Shared.ComputeAdaptiveCooldown(a.template != null ? a.template.type : 0, TrainFarmOptimizer.GetTrueSkillCooldownMs(a));
 }
 
 // RVA: 0x1B28E0 Offset: 0x1B14E0 VA: 0x101B28E0
@@ -1572,16 +1535,8 @@ public void SendSkillPacket(IEntity a) {
                     return;
                 }
                 msg = new Message((sbyte)0x36);
-                if (mob.isMobMe)
-                {
-                    msg.writer().WriteByteValue(-1);
-                    msg.writer().writeByte(mob.mobId);
-                }
-                else
-                {
-                    msg.writer().WriteByteValue(mob.mobId);
-                    TrainFarmOptimizer.AppendAoEMobs(msg.writer(), Char.GetChar(), mob);
-                }
+                if (mob.isMobMe) { msg.writer().WriteByteValue(-1); msg.writer().writeByte(mob.mobId); TrainSessionTracker.Shared.BeginAttackMobBatch(mob.mobId, lastSpecialSkillTime); }
+                else { msg.writer().WriteByteValue(mob.mobId); TrainSessionTracker.Shared.BeginAttackMobBatch(mob.mobId, lastSpecialSkillTime); TrainFarmOptimizer.AppendAoEMobs(msg.writer(), Char.GetChar(), mob); }
 
     } catch { return; }
     }

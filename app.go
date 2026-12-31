@@ -23,6 +23,7 @@ import (
 	"modx/hteam-modpc/src/launcher"
 	"modx/hteam-modpc/src/socket"
 	"modx/hteam-modpc/src/storage"
+	"modx/hteam-modpc/src/updater"
 	"modx/hteam-modpc/src/upskh"
 )
 
@@ -78,6 +79,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) initCoreServices(port int, allowLAN bool) error {
+	updater.CleanupStaleOldExecutables(a.paths.BaseDir)
 	if err := a.paths.EnsureDataDir(); err != nil {
 		return fmt.Errorf("tạo thư mục Data thất bại: %w", err)
 	}

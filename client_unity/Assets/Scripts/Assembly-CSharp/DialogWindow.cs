@@ -316,8 +316,8 @@ public void Show(string a, int b, int c, List<UIWidget> d) {
     }
     if (d.Count == 1 && d[0] is TrainStatsItem)
     {
-        if (b > 0 && b < 276) b = 276;
-        if (c < 146) c = 146;
+        if (b > 0 && b < 312) b = 312;
+        if (c < 186) c = 186;
     }
     if (a == "Select Skill")
     {

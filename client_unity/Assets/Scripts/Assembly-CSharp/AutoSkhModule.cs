@@ -96,7 +96,9 @@ public sealed class AutoSkhModule
     public void OnServerInfo(string text)
     {
         if (string.IsNullOrEmpty(text)) return;
-        AutoSkhLootFilter.Shared.OnServerInfo(text);
+        long nowMs = TimeUtils.GetCurrentTimeMillis();
+        AutoSkhLootFilter.Shared.OnServerInfo(text, nowMs);
+        AutoDropManager.Shared.OnServerInfo(text, nowMs, AutoSkhLootFilter.Shared);
         shop.OnServerInfo(text);
         if (!isActive) return;
         string low = text.ToLowerInvariant();

@@ -51,7 +51,7 @@ private bool IsMapValid(Mob a) {
 }
 
 // RVA: 0x1BD220 Offset: 0x1BBE20 VA: 0x101BD220
-private void SetRange(int a, int b) {
+internal void SetRange(int a, int b) {
     Char me = Char.GetChar();
     if (me == null)
     {
@@ -82,6 +82,8 @@ private void SetRange(int a, int b) {
     }
     svc.petInfo();
 }
+
+internal void MarkFastMoved(long nowMs) { lastMoveTime = nowMs; targetRefs = null; }
 
 // RVA: 0x1B6AA0 Offset: 0x1B56A0 VA: 0x101B6AA0
 static AutoTrainModule() { }
@@ -349,17 +351,7 @@ public Mob GetMapById(int a) {
     Mob best = null;
     if (a == 1)
     {
-        long bestTime = TimeUtils.GetCurrentTimeMillis();
-        for (int i = 0; i < GameScr.ll_hqd.Size(); i++)
-        {
-            Mob mob = (Mob)GameScr.ll_hqd.Get(i);
-            if (mob != null && mob.isMobMe == false && mob.maxMp < bestTime && CanTrainOnMap(mob))
-            {
-                best = mob;
-                bestTime = mob.maxMp;
-            }
-        }
-        return best;
+        return TrainFarmOptimizer.SelectNextRespawningMob(this);
     }
     if (a == 0)
     {
@@ -461,14 +453,19 @@ public void perform(int a, object b) {
             if (boolSetting_juf.value || gobackState.kb_jsq.value)
             {
                 AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Train);
-                trainStartTime = TimeUtils.GetCurrentTimeMillis();
-                Char me = Char.GetChar();
-                startGold = me != null ? me.xu : 0;
+                if (trainStartTime <= 0L)
+                {
+                    trainStartTime = TimeUtils.GetCurrentTimeMillis();
+                    Char me = Char.GetChar();
+                    startGold = me != null ? me.xu : 0;
+                    TrainSessionTracker.Shared.StartTrain(trainStartTime);
+                }
                 ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(AutoTrainModule.trainTimerKey, 100f, new Action(OnTrainTimerTick));
             }
             else
             {
                 trainStartTime = 0;
+                TrainSessionTracker.Shared.StopTrain();
                 ((DelayTimerManager)(object)DelayTimerManager.instance).RemoveTimer(AutoTrainModule.trainTimerKey);
             }
             break;
@@ -985,14 +982,7 @@ private void InitTrainData() {
             {
                 return;
             }
-            if (Char.GetChar().status == 5)
-            {
-                return;
-            }
-            if (TileMap.mapID == Char.GetChar().planet + 0x15)
-            {
-                return;
-            }
+            if (Char.GetChar().status == 5 || TileMap.mapID == Char.GetChar().planet + 0x15) return;
             if (TileMap.mapID == 0xB5 && amuletBuyInterval > 0 && !ItemTime.HasBuff(0x3BFF))
             {
                 if (amuletTickCounter % 5 == 0)
@@ -1066,7 +1056,7 @@ private void InitTrainData() {
                     ((ServerScr)(object)ServerScr.instance).sort_newUI();
                 }
             }
-            if (me.itemFocus == null)
+            if (me.itemFocus == null || GameScr.autoCombatOn)
             {
                 target = GetMapById(0);
                 if (target == null)
@@ -1115,43 +1105,14 @@ private void InitTrainData() {
                 }
             }
         TargetBlock:
-            if (me.isResetMove)
-            {
-                return;
-            }
-            if (me.skillStateY)
-            {
-                return;
-            }
+            if (me.isResetMove || me.skillStateY) return;
             GameScr npcTask = GameScr.getNpcTask();
-            if (npcTask == null || npcTask.isCharging())
-            {
-                return;
-            }
-            if (me.hasStatusEff1)
-            {
-                return;
-            }
-            if (me.hasStatusEff2)
-            {
-                return;
-            }
-            if (me.holdEffID != 0)
-            {
-                return;
-            }
+            if (npcTask == null || npcTask.isCharging()) return;
+            if (me.hasStatusEff1 || me.hasStatusEff2 || me.holdEffID != 0) return;
             Skill best = TrainFarmOptimizer.PickBestTrainSkill(me);
-            if (best != null)
+            if (best != null && (me.myskill != best || best.template.isBuffToPlayer() || me.myskill.template == null || me.myskill.template.icon_nes == null || !me.myskill.template.icon_nes.value))
             {
-                bool useIt = true;
-                if (me.myskill == best && !best.template.isBuffToPlayer() && me.myskill.template != null && me.myskill.template.icon_nes != null && me.myskill.template.icon_nes.value)
-                {
-                    useIt = false;
-                }
-                if (useIt)
-                {
-                    npcTask.UseSkill(best, true);
-                }
+                npcTask.UseSkill(best, true);
             }
             if (!GameScr.autoCombatOn)
             {
@@ -1188,7 +1149,7 @@ private void InitTrainData() {
                 }
                 int range = skInfo.rangeMove;
                 long now2 = TimeUtils.GetCurrentTimeMillis();
-                if (now2 - lastMoveTime < 150)
+                if (now2 - lastMoveTime < 60)
                 {
                     return;
                 }

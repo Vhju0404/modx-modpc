@@ -13,6 +13,44 @@ public partial class AutoController
 
     public bool IsMeetupActive() { return meetupActive; }
 
+    internal static bool TryHandleSkhOrProxyCommand(AutoController ctrl, string commandText) {
+        if (string.IsNullOrEmpty(commandText) || ctrl == null) return false;
+        if (commandText.StartsWith("skh_cfg ")) {
+            AutoSkhModule.instance.ApplyProfile(AutoSkhProfile.FromBase64Wire(commandText.Substring(8).Trim()));
+            return true;
+        }
+        if (commandText.Equals("skh_start")) { AutoSkhModule.instance.Start(null); return true; }
+        if (commandText.Equals("skh_stop")) { AutoSkhModule.instance.Stop(true); return true; }
+        if (commandText.StartsWith("proxy_set ")) {
+            string msg;
+            if (ProxyTunnelHelper.ApplyLiveProxy(ctrl, commandText.Substring(10).Trim(), out msg)) {
+                if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+                try { Socks5Session.closeSession(); } catch { }
+                try { Session_ME2.GetInstance().close(); } catch { }
+            } else if (GameScr.ds_hvx != null) {
+                GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+            }
+            return true;
+        }
+        if (commandText.Equals("proxy_rotate")) {
+            if (ctrl.jw_joj != null && ctrl.jw_joj.isValid) {
+                ProxyInfo next;
+                if (ProxyTunnelHelper.TryRotateStickyProxy(ctrl.jw_joj, out next)) {
+                    string msg;
+                    ProxyTunnelHelper.ApplyLiveProxy(ctrl, ProxyTunnelHelper.BuildCanonical(next), out msg);
+                    if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đã xoay session IP mới, đang kết nối lại...", 0);
+                } else {
+                    ProxyTunnelHelper.TriggerExitIpProbe(ctrl.jw_joj, true);
+                    if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage("Đang kết nối lại Proxy để làm mới IP...", 0);
+                }
+                try { Socks5Session.closeSession(); } catch { }
+                try { Session_ME2.GetInstance().close(); } catch { }
+            }
+            return true;
+        }
+        return false;
+    }
+
     public void CancelMeetupForPreemption() {
         meetupActive = false;
         meetupTargetQuery = "";

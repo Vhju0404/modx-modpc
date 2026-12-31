@@ -429,17 +429,10 @@ public void OpenMenu() {
         GameCanvas.gameTick = 0;
     }
     if (GameCanvas.currentScreen != null) {
-        bool mobileMenuHandled = false;
-        if (!Main.isPC && GameCanvas.currentDialog == null && !DialogWindow.instance.isShown) {
-            if (GlassAutoMenu.instance.IsShown && GlassAutoMenu.instance.Update()) {
-                mobileMenuHandled = true;
-            } else if (MobileMenuButton.instance.Update()) {
-                mobileMenuHandled = true;
-            }
-        }
-        if (mobileMenuHandled) {
-            // Đã xử lý chạm/kéo nút MENU X hoặc bảng Menu Auto 4x8
-        } else if (ChatPopup.serverChatPopUp != null) {
+        bool mobileMenuHandled = !Main.isPC && GameCanvas.currentDialog == null && !DialogWindow.instance.isShown
+            && (GlassAutoMenu.instance.IsShown ? GlassAutoMenu.instance.Update() : MobileMenuButton.instance.Update());
+        if (mobileMenuHandled) { }
+        else if (ChatPopup.serverChatPopUp != null) {
             ChatPopup.serverChatPopUp.update();
             ChatPopup.serverChatPopUp.updateKey();
         } else if (ChatPopup.currChatPopup != null) {
@@ -782,25 +775,13 @@ public static Image LoadImage(string a) {
 // RVA: 0x393630 Offset: 0x392230 VA: 0x10393630
 public void scrollMouse(int a) {
     GameCanvas.pXYScrollMouse = a;
-    if (a == 0) {
-        return;
-    }
+    if (a == 0) return;
     if (GameCanvas.currentScreen is GameScr) {
-        if (DialogWindow.instance.isShown) {
-            DialogWindow.instance.scrollBy(a);
-            return;
-        }
-        if (GlassAutoMenu.instance.IsShown) {
-            GlassAutoMenu.instance.ScrollBy(a);
-            return;
-        }
+        if (DialogWindow.instance.isShown) { DialogWindow.instance.scrollBy(a); return; }
+        if (GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.ScrollBy(a); return; }
     }
-    if (GameCanvas.panel != null && ((Panel)(object)GameCanvas.panel).isShow) {
-        ((Panel)(object)GameCanvas.panel).scrollByMouseWheel(a);
-    }
-    if (GameCanvas.panel2 != null && ((Panel)(object)GameCanvas.panel2).isShow) {
-        ((Panel)(object)GameCanvas.panel2).scrollByMouseWheel(a);
-    }
+    if (GameCanvas.panel != null && ((Panel)(object)GameCanvas.panel).isShow) ((Panel)(object)GameCanvas.panel).scrollByMouseWheel(a);
+    if (GameCanvas.panel2 != null && ((Panel)(object)GameCanvas.panel2).isShow) ((Panel)(object)GameCanvas.panel2).scrollByMouseWheel(a);
 }
 
 // RVA: 0x388370 Offset: 0x386F70 VA: 0x10388370

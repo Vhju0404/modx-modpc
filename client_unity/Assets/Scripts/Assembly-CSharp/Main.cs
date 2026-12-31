@@ -174,6 +174,12 @@ private void OnHideUnity(bool a) {
 // Only PaintTop (0x101EECFA) + paintTick++ (0x101EECFF) + inlined
 // CreateLineMaterial (0x101EED18-0x101EED25) run inside the native try.
 // Catch (native handler 0x101EED67): Debug.LogException(e) via 0x1087BBF0.
+private void PumpMainThreadQueues() {
+    MainThreadDispatcher.instance.Update();
+    Socks5Session.SendLoop();
+    Session_ME2.processReceivedMessages();
+}
+
 private void OnGUI() {
     if (9 < fixedTick)
     {
@@ -187,9 +193,7 @@ private void OnGUI() {
         if (lastPumpFrame != curFrame)
         {
             lastPumpFrame = curFrame;
-            MainThreadDispatcher.instance.Update();
-            Socks5Session.SendLoop();
-            Session_ME2.processReceivedMessages();
+            PumpMainThreadQueues();
         }
         if (current != null && current.type.Equals(EventType.Repaint))
         {
@@ -293,6 +297,7 @@ private void FixedUpdate() {
     if (9 < fixedTick)
     {
         setsizeChange();
+        if (fixedCallsInFrame == 1) PumpMainThreadQueues();
         updateTick = updateTick + 1;
         ServerConfig.manager.OpenMenu();
     }

@@ -68,22 +68,18 @@ public string BuildListText() {
 [CompilerGenerated]
 // RVA: 0x408840 Offset: 0x407440 VA: 0x10408840
 private void switchToMe() {
-    if (idCounts.Count < 1 || Char.isLoadingMap) return;
+    if (!cmdVietNam.value || idCounts.Count < 1 || Char.isLoadingMap) { AutoDropManager.Shared.Reset(); return; }
     Char ch = Char.GetChar();
-    if (ch == null || ch.meDead || ch.arrItemBag == null) return;
-    long nowMs = TimeUtils.GetCurrentTimeMillis();
-    AutoSkhLootFilter.Shared.Prune(ch.arrItemBag, nowMs);
-    for (int i = ch.arrItemBag.Length - 1; i >= 0; i--) {
-        Item item = ch.arrItemBag[i];
-        int minStars;
-        if (item == null || item.template == null || !idCounts.TryGetValue(item.template.id, out minStars)) continue;
-        if (!AutoSkhLootFilter.CanSafeDropByRule(item, minStars)) continue;
-        if (AutoSkhLootFilter.Shared.IsDropBlacklisted(item, i, nowMs)) continue;
-        AutoSkhLootFilter.Shared.RecordDropAttempt(item, i, nowMs);
-        sbyte slot = (sbyte)(item.indexUI >= 0 ? item.indexUI : i);
-        Service.GetInstance().useItem(2, 1, slot, -1);
-        return;
-    }
+    if (ch == null || ch.meDead || ch.arrItemBag == null) { AutoDropManager.Shared.Reset(); return; }
+    AutoDropManager.Shared.Tick(ch.arrItemBag, idCounts, AutoSkhLootFilter.Shared, TimeUtils.GetCurrentTimeMillis(),
+        (t, w, idx) => Service.GetInstance().useItem(t, w, idx, -1));
+}
+
+public bool TryHandleDropConfirm(sbyte itemAction, string info, sbyte where, sbyte index) {
+    Char ch = Char.GetChar();
+    Item[] bag = ch != null ? ch.arrItemBag : null;
+    return AutoDropManager.Shared.TryHandleDropConfirm(itemAction, info, where, index,
+        cmdVietNam != null && cmdVietNam.value, bag, idCounts, TimeUtils.GetCurrentTimeMillis());
 }
 
 // RVA: 0x406E90 Offset: 0x405A90 VA: 0x10406E90
@@ -196,6 +192,7 @@ public void sort_newUI() {
 
 // RVA: 0x4087D0 Offset: 0x4073D0 VA: 0x104087D0
 public void addPickupEntry(int a, int b) {
+    if (entries.Count >= 5000) entries.RemoveRange(0, 500);
     entries.Add(new PickupLogEntry(a, b));
 }
 
@@ -305,10 +302,11 @@ public void perform(int a, object b) {
         {
             if (!cmdVietNam.value)
             {
+                AutoDropManager.Shared.Reset();
                 DelayTimerManager.instance.RemoveTimer(dropTimerKey);
                 return;
             }
-            DelayTimerManager.instance.ScheduleTimer(dropTimerKey, 1000f, switchToMe);
+            DelayTimerManager.instance.ScheduleTimer(dropTimerKey, 250f, switchToMe);
             return;
         }
         case 5:
@@ -392,22 +390,17 @@ public void perform(int a, object b) {
         {
             List<UIWidget> items = new List<UIWidget>();
             Dictionary<int, long> counts = new Dictionary<int, long>();
+            long startMs = TrainSessionTracker.Shared.ActiveStartMs;
+            if (startMs <= 0L && entries.Count > 0) startMs = entries[0].timeMillis;
             foreach (PickupLogEntry entry in entries)
             {
-                AutoTrainModule train = (AutoTrainModule)(object)AutoTrainModule.instance;
-                if (train.trainStartTime <= entry.timeMillis)
+                if (startMs <= entry.timeMillis)
                 {
-                    if (counts.ContainsKey(entry.itemId))
-                    {
-                        counts[entry.itemId] += entry.quantity;
-                    }
-                    else
-                    {
-                        counts.Add(entry.itemId, (long)entry.quantity);
-                    }
+                    counts[entry.itemId] = counts.ContainsKey(entry.itemId) ? (counts[entry.itemId] + entry.quantity) : (long)entry.quantity;
                 }
             }
-            long elapsed = TimeUtils.GetCurrentTimeMillis() - ((AutoTrainModule)(object)AutoTrainModule.instance).trainStartTime;
+            long elapsed = startMs > 0L ? (TimeUtils.GetCurrentTimeMillis() - startMs) : 0L;
+            if (elapsed < 0L) elapsed = 0L;
             foreach (KeyValuePair<int, long> kvp in counts)
             {
                 items.Add(new ProgressStatItem(kvp.Key, kvp.Value, elapsed));

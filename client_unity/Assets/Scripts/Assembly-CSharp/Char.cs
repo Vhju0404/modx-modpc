@@ -4715,31 +4715,19 @@ public void checkDelayFallIfTooHigh() {
             optVal12 = acc[12];
             optVal13 = acc[13];
             try {
-            string nm = Panel.specialInfo.ToLower();
-            if (nm.StartsWith("vàng") || nm.StartsWith("gold"))
+            if (object.ReferenceEquals(this, Char.GetChar()))
             {
-                Match m = Regex.Match(nm, "\\+(\\d+)%");
-                if (m.Success)
-                {
-                    acc[7] = int.Parse(m.Groups[1].ToString()) + acc[7];
-                }
-            }
-            else if (nm.StartsWith("sức mạnh") || nm.StartsWith("exp") || nm.StartsWith("power and pot"))
-            {
-                Match m = Regex.Match(nm, "\\+(\\d+)%");
-                if (m.Success)
-                {
-                    acc[8] = int.Parse(m.Groups[1].ToString()) + acc[8];
-                }
+                int spGold;
+                int spTnsm;
+                TrainSessionTracker.ParseSpecialInfoBonuses(Panel.specialInfo, out spGold, out spTnsm);
+                acc[7] += spGold;
+                acc[8] += spTnsm;
             }
             if (optFlag14)
             {
                 string txt = GameScr.getNpcTask().iOptionTemplates[234].name;
                 MatchCollection matches = Regex.Matches(txt, "\\+(\\d+)%");
-                if (1 < matches.Count)
-                {
-                    acc[7] = int.Parse(matches[1].Groups[1].ToString()) + acc[7];
-                }
+                if (1 < matches.Count) acc[7] += int.Parse(matches[1].Groups[1].ToString());
             }
             } catch { }
             goldDropRate = acc[7];
@@ -4797,7 +4785,11 @@ public void checkDelayFallIfTooHigh() {
                     acc[7] = acc[7] + opt.param;
                     acc[8] = acc[8] + opt.param;
                 }
-                else if (id == 0x53 || id == 0x65 || id == 0x58)
+                else if (id == 0x53)
+                {
+                    acc[8] = acc[8] + (opt.param > 0 ? opt.param : 20);
+                }
+                else if (id == 0x65 || id == 0x58)
                 {
                     acc[8] = acc[8] + opt.param;
                 }
