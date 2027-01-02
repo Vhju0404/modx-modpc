@@ -2638,6 +2638,7 @@ public void createMap(Message a) {
                 }
                 GameCanvas.panel.updateScroolMouse(kind);
                 GameCanvas.panel.show();
+                AutoTrainShopHelper.OnShopOpened();
                 break;
             }
             break;
@@ -3054,6 +3055,7 @@ public void createMap(Message a) {
             MaintenanceGuard.OnServerNotice(msg);
             AutoItemUseIterator.OnServerInfo(msg);
             AutoSkhModule.instance.OnServerInfo(msg);
+            AutoTrainShopHelper.Shared.OnServerInfo(msg);
             GameCanvas.ShowInfo(msg);
             TopNotifyBanner.Stop();
             LoginScr.isContinueToLogin = false;
@@ -3083,6 +3085,7 @@ public void createMap(Message a) {
             MaintenanceGuard.OnServerNotice(sysText);
             AutoItemUseIterator.OnServerInfo(sysText);
             AutoSkhModule.instance.OnServerInfo(sysText);
+            AutoTrainShopHelper.Shared.OnServerInfo(sysText);
             if (GameScr.ds_hvx != null)
             {
                 GameScr.ds_hvx.HandleSystemMessage(sysText, 0);
@@ -3309,7 +3312,8 @@ public void createMap(Message a) {
         }
         case -14:
         {
-            Char chr = GameScr.GetCharById(a.dis.ReadInt());
+            int dropperId = a.dis.ReadInt();
+            Char chr = GameScr.GetCharById(dropperId);
             if (chr == null)
             {
                 return;
@@ -3319,6 +3323,7 @@ public void createMap(Message a) {
             short s3 = a.dis.ReadShort();
             short s4 = a.dis.ReadShort();
             ItemMap item = new ItemMap(s1, s2, chr.cx, chr.cy, s3, s4);
+            item.playerId = dropperId;
             if (CheckServer(item.template.id))
             {
                 GameScr.ll_hqa.Add(item);
@@ -3449,6 +3454,7 @@ public void createMap(Message a) {
             sbyte b = a.dis.ReadByte();
             short sh = a.dis.ReadShort();
             string str = a.dis.ReadString();
+            if (AutoTrainShopHelper.Shared.TryHandleSaleConfirm(b, sh, str)) break;
             ((Panel)(object)GameCanvas.panel).AddChatLine(b, str, sh);
             break;
         }
@@ -4185,7 +4191,7 @@ public void createMap(Message a) {
             }
             else
             {
-                AutoItemUseIterator.OnServerInfo(msg); AutoSkhModule.instance.OnServerInfo(msg); if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+                AutoItemUseIterator.OnServerInfo(msg); AutoSkhModule.instance.OnServerInfo(msg); AutoTrainShopHelper.Shared.OnServerInfo(msg); AutoPickupHelper.Shared.OnServerInfo(msg); if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
             }
             break;
         }
@@ -6042,7 +6048,7 @@ public void HandleUpdateMap(Message a) {
                 GameCanvas.CloseMenu();
                 GameScr.getNpcTask().updateClickToArrow();
                 string msg = a.dis.ReadStringAlt();
-                AutoItemUseIterator.OnServerInfo(msg); AutoSkhModule.instance.OnServerInfo(msg); if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
+                AutoItemUseIterator.OnServerInfo(msg); AutoSkhModule.instance.OnServerInfo(msg); AutoTrainShopHelper.Shared.OnServerInfo(msg); AutoPickupHelper.Shared.OnServerInfo(msg); if (GameScr.ds_hvx != null) GameScr.ds_hvx.HandleSystemMessage(msg, 0);
             }
             else if (kind == 36)
             {

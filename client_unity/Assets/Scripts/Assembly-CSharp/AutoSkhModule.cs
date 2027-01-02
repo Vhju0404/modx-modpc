@@ -36,6 +36,9 @@ public sealed class AutoSkhModule
     private bool isSellMode;
     private long sellStartMs;
     private long sellCdUntil;
+    private int sellShopNonce = -1;
+
+    public bool IsSellingTrash { get { return isSellMode; } }
 
     private bool awaitingZoneList;
     private long lastZoneReqMs;
@@ -212,6 +215,8 @@ public sealed class AutoSkhModule
             {
                 isSellMode = true;
                 sellStartMs = now;
+                AutoSkhShopManager.CloseUi();
+                sellShopNonce = AutoTrainShopHelper.ShopOpenNonce;
             }
         }
         if (isSellMode)
@@ -417,7 +422,7 @@ public sealed class AutoSkhModule
         if (AutoSkhShopManager.BagFree(me) > 0 && hasPeas && now - lastHomeHarvestMs >= 800L)
         {
             lastHomeHarvestMs = now;
-            Service.GetInstance().addPartyAccept(4);
+            Service.GetInstance().requestMapSelect(4);
             Service.GetInstance().confirmMenu(4, 0);
             if (now - homeEnteredMs < 1800L) return;
         }
@@ -443,15 +448,16 @@ public sealed class AutoSkhModule
             fsmState = "SELL"; statusText = "Rời map riêng bán rác";
             return;
         }
-        int sellMap = me.planet + 24;
+        int sellMap = AutoTrainShopHelper.GetSellTrashMapId(me.planet);
         if (TileMap.mapID != sellMap)
         {
+            sellShopNonce = AutoTrainShopHelper.ShopOpenNonce;
             AutoMapEngine nav = AutoMapEngine.instance;
             if (nav != null && (nav.runningCoroutine == null || nav.targetMapId != sellMap)) nav.goToMap(sellMap);
             fsmState = "SELL"; statusText = "Tới Map " + sellMap + " bán rác";
             return;
         }
-        int fallbackNpc = me.planet == 1 ? 8 : (me.planet == 2 ? 9 : 7);
+        int fallbackNpc = AutoTrainShopHelper.GetSellTrashNpcId(me.planet);
         Npc npc = AutoSkhShopManager.FindNpc(fallbackNpc, "dende", "appule", "bunma") ?? AutoSkhShopManager.FindNpc(16, "dende", "appule", "bunma");
         int npcId = (npc != null && npc.template != null) ? npc.template.npcTemplateId : fallbackNpc;
         if (npc != null && Math.Abs(npc.cx - me.cx) > 48)
@@ -460,7 +466,7 @@ public sealed class AutoSkhModule
             fsmState = "SELL"; statusText = "Tới NPC bán rác";
             return;
         }
-        if (GameCanvas.panel != null && GameCanvas.panel.isShow && me.arrItemShop != null)
+        if (AutoTrainShopHelper.ShopOpenNonce != sellShopNonce && GameCanvas.panel != null && GameCanvas.panel.isShow && me.arrItemShop != null)
         {
             if (now - lastBagOpMs < 650L) return;
             AutoSkhLootFilter.Shared.Prune(me.arrItemBag);
@@ -475,7 +481,6 @@ public sealed class AutoSkhModule
                         short slot = (short)(it.indexUI >= 0 ? it.indexUI : i);
                         AutoSkhLootFilter.Shared.RecordSellAttempt(it, i);
                         Service.GetInstance().SendShortData(0, 1, slot);
-                        Service.GetInstance().SendShortData(1, 1, slot);
                         fsmState = "SELL";
                         statusText = "Bán rác: " + (it.template != null ? it.template.name : string.Empty);
                         return;
@@ -493,7 +498,8 @@ public sealed class AutoSkhModule
             if (now - lastBagOpMs >= 1100L)
             {
                 lastBagOpMs = now;
-                Service.GetInstance().addPartyAccept(npcId);
+                if (npc != null) me.npcFocus = npc;
+                Service.GetInstance().requestMapSelect(npcId);
             }
         }
         else if (now - lastBagOpMs >= 650L)
@@ -501,8 +507,11 @@ public sealed class AutoSkhModule
             lastBagOpMs = now;
             int idx = AutoSkhShopManager.FindMenuIndexContains("cuahang", "shop", "dongy");
             if (idx < 0) idx = 0;
-            Service.GetInstance().confirmMenu((short)npcId, (sbyte)idx);
-            GameCanvas.menu.doCloseMenu();
+            if (!AutoTrainShopHelper.TryRunNpcMenuOption(me, npc, idx))
+            {
+                Service.GetInstance().confirmMenu((short)npcId, (sbyte)idx);
+                GameCanvas.menu.doCloseMenu();
+            }
         }
     }
 

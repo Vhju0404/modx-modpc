@@ -8345,6 +8345,13 @@ public void removeEffect() {
                     skip = true;
                 }
             }
+            if (!skip && ServerScr.instance != null && ServerScr.instance.vecServer != null && ServerScr.instance.vecServer.value && ServerScr.instance.IsBlockOtherPlayers())
+            {
+                if (!AutoPickupHelper.IsOwnerAllowed(GetChar(), im, true))
+                {
+                    skip = true;
+                }
+            }
             if (!skip)
             {
                 itemFocus = im;

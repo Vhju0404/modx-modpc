@@ -22,7 +22,7 @@ public static ServerScr instance; // 0x0
 public static string storageKey; // 0x4
 public static string dropTimerKey; // 0x8
 public BoolHolder vecServer = new BoolHolder(); // 0x8
-public BoolHolder cmdCheck = new BoolHolder(); // 0xC
+public BoolHolder cmdCheck = new BoolHolder { value = true }; // 0xC — Không Nhặt Đồ Của Người Khác (mặc định BẬT)
 public BoolHolder cmdGlobal = new BoolHolder(); // 0x10
 public BoolHolder cmdVietNam = new BoolHolder(); // 0x14
 public HashSet<int> includeIds = new HashSet<int>(); // 0x18
@@ -34,15 +34,19 @@ public TField cmdChooseArea; // 0x2C
 public TField oh_jja; // 0x30
 public long lastOpenMenuTime; // 0x38
 public long lastMoveTime; // 0x40
-private int lastPickItemMapId = -1;
-private int sameItemPickCount;
-private int skipItemMapId = -1;
-private long skipItemUntil;
 
 // Methods
 
+public bool IsBlockOtherPlayers() {
+    return cmdCheck != null && cmdCheck.value;
+}
+
 public bool IsItemSkipped(int itemMapId) {
-    return itemMapId == skipItemMapId && TimeUtils.GetCurrentTimeMillis() < skipItemUntil;
+    return AutoPickupHelper.Shared.IsItemSkipped(itemMapId, TimeUtils.GetCurrentTimeMillis());
+}
+
+public void MoveDirectToPickup(int x, int y) {
+    teleportCharTo(x, y);
 }
 
 // RVA: 0x407110 Offset: 0x405D10 VA: 0x10407110
@@ -124,70 +128,7 @@ public void sort() {
 
 // RVA: 0x4074E0 Offset: 0x4060E0 VA: 0x104074E0
 public void sort_newUI() {
-    Char me = Char.GetChar();
-    if (me == null || GameScr.ll_hqa == null) {
-        return;
-    }
-    int limit = int.MaxValue;
-    if (!cmdGlobal.value) {
-        limit = 0x32;
-    }
-    long now = TimeUtils.GetCurrentTimeMillis();
-    AutoDailyTaskModule daily = AutoDailyTaskModule.instance;
-    bool protectDailyGold = daily != null && daily.flagEnabled != null && daily.flagEnabled.value
-        && daily.currentQuest != null && daily.currentQuest.questType == 2 && !daily.currentQuest.isDone;
-    if (me.itemFocus != null) {
-        ItemMap target = me.itemFocus;
-        bool stillPresent = GameScr.ll_hqa.contains(target);
-        bool isSkipped = target.itemMapID == skipItemMapId && now < skipItemUntil;
-        if (protectDailyGold && stillPresent && !isSkipped && target.template != null && target.template.type == 9
-            && (target.playerId == -1 || target.playerId == me.cID)) {
-            return;
-        }
-        bool validTarget = stillPresent && target.template != null
-            && !excludeIds.Contains(target.template.id)
-            && (target.playerId == -1 || target.playerId == me.cID || cmdCheck.value)
-            && !isSkipped;
-        if (!validTarget) {
-            me.itemFocus = null;
-        }
-        else if (cmdGlobal.value) {
-            return;
-        }
-        else if (Math.Abs(me.cx - target.xEnd) <= limit && Res.tan(me.cy - target.yEnd) <= limit) {
-            return;
-        }
-        else {
-            me.itemFocus = null;
-        }
-    }
-    for (int i = 0; i < GameScr.ll_hqa.Size(); i++) {
-        ItemMap item = (ItemMap)GameScr.ll_hqa.Get(i);
-        if (item == null || item.template == null) {
-            continue;
-        }
-        if (item.itemMapID == skipItemMapId && now < skipItemUntil) {
-            continue;
-        }
-        bool ok = includeIds.Count == 0 || includeIds.Contains(item.template.id);
-        if (!ok) {
-            continue;
-        }
-        if (excludeIds.Contains(item.template.id)) {
-            continue;
-        }
-        if (item.playerId != -1 && item.playerId != me.cID && !cmdCheck.value) {
-            continue;
-        }
-        if (Res.tan(me.cx - item.xEnd) > limit) {
-            continue;
-        }
-        if (Res.tan(me.cy - item.yEnd) > limit) {
-            continue;
-        }
-        me.itemFocus = item;
-        return;
-    }
+    AutoPickupHelper.Shared.SelectBestTarget(this, Char.GetChar(), TimeUtils.GetCurrentTimeMillis());
 }
 
 // RVA: 0x4087D0 Offset: 0x4073D0 VA: 0x104087D0
@@ -339,7 +280,7 @@ public void perform(int a, object b) {
         {
             List<UIWidget> list_arg = new List<UIWidget>();
             list_arg.Add(new ToggleOptionItem("Tự Động Nhặt", vecServer));
-            list_arg.Add(new ToggleOptionItem("Nhặt Vật Phẩm Của Người Khác", cmdCheck));
+            list_arg.Add(new ToggleOptionItem("Không Nhặt Đồ Của Người Khác", cmdCheck));
             list_arg.Add(new ToggleOptionItem("Nhặt Toàn Map", cmdGlobal));
             list_arg.Add(new ToggleOptionItem("Tự Động Vứt Vật Phẩm", cmdVietNam, 4, this, null));
             list_arg.Add(new EditableValueItem("D/S ItemID Nhặt:", list));
@@ -725,53 +666,7 @@ public override void UpdTouch_NewUI() {
 
 // RVA: 0x407900 Offset: 0x406500 VA: 0x10407900
 public void UpdTouch_NewUI_Popup() {
-    Char me = Char.GetChar();
-    if (me == null || me.meDead) {
-        return;
-    }
-    ItemMap target = me.itemFocus;
-    if (target == null) {
-        return;
-    }
-    if (GameScr.ll_hqa == null || !GameScr.ll_hqa.contains(target)) {
-        me.itemFocus = null;
-        lastPickItemMapId = -1;
-        sameItemPickCount = 0;
-        return;
-    }
-    if (Math.Abs(me.cx - target.xEnd) < 0x33 && Math.Abs(me.cy - target.yEnd) < 0x33) {
-        long now = TimeUtils.GetCurrentTimeMillis();
-        if (now - lastOpenMenuTime < 0x227) {
-            return;
-        }
-        lastOpenMenuTime = now;
-        if (lastPickItemMapId == target.itemMapID) {
-            sameItemPickCount++;
-            if (sameItemPickCount > 5) {
-                skipItemMapId = target.itemMapID;
-                skipItemUntil = now + 5000L;
-                me.itemFocus = null;
-                lastPickItemMapId = -1;
-                sameItemPickCount = 0;
-                return;
-            }
-        }
-        else {
-            lastPickItemMapId = target.itemMapID;
-            sameItemPickCount = 1;
-        }
-        Service svc = (Service)(object)Service.GetInstance();
-        svc.openMenu(target.itemMapID);
-        return;
-    }
-    if (!me.isActionLocked) {
-        long now = TimeUtils.GetCurrentTimeMillis();
-        if (now - lastMoveTime > 100) {
-            lastMoveTime = mSystem.CurrentTimeMillis();
-            teleportCharTo(target.xEnd, target.yEnd);
-            return;
-        }
-    }
+    AutoPickupHelper.Shared.ExecutePickup(this, Char.GetChar(), TimeUtils.GetCurrentTimeMillis());
 }
 
 // RVA: 0x4048B0 Offset: 0x4034B0 VA: 0x104048B0

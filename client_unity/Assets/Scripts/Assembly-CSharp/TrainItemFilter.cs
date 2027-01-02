@@ -74,6 +74,10 @@ public bool CheckItem(Item a) {
     {
         return false;
     }
+    if (AutoTrainShopHelper.IsProtectedFromTrashSell(a))
+    {
+        return false;
+    }
     if (intSet_jtm != null && intSet_jtm.Contains((int)a.template.id))
     {
         return true;

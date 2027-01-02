@@ -1,10 +1,10 @@
-﻿# Kịch bản đóng gói bản chạy sạch v2.0.7 — MOD X · H TEAM (Mod PC: Go + Wails + Unity Mono)
+﻿# Kịch bản đóng gói bản chạy sạch v2.0.8 — MOD X · H TEAM (Mod PC: Go + Wails + Unity Mono)
 # 1) Đảm bảo thư mục chạy cục bộ Ban_Chay\ đầy đủ runtime & cấu hình (KHÔNG xóa/ghi đè Data\app.data*, Data\Rms\*, Data\Login\* của người dùng).
 # 2) Tạo bản stage sạch 100% (KHÔNG có app.data*, Login\*, Rms\*, KHÔNG có source .go/src/frontend, KHÔNG có .NET 10 / DLL thừa),
 #    nén thành dist\ModX_HTeam_ModPC.zip (chuẩn POSIX '/'), dọn stage, kiểm chứng giải nén & in SHA-256 + dung lượng.
 $ErrorActionPreference = 'Stop'
 
-$Version = '2.0.7'
+$Version = '2.0.8'
 $RootDir = Split-Path -Parent $PSScriptRoot
 $BanChayDir = Join-Path $RootDir 'Ban_Chay'
 $DistDir = Join-Path $RootDir 'dist'

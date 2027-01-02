@@ -255,7 +255,7 @@ func TestGuestUserAllowsEmptyPasswordAcrossAddOneAndBulk(t *testing.T) {
 	if _, err := svc.AddOne(AddOneInput{Username: "user@gmail.com", Password: "", Server: 1}); err == nil {
 		t.Fatal("AddOne phải từ chối email để trống mật khẩu")
 	}
-	if _, err := svc.AddOne(AddOneInput{Username: "0121865202", Password: "", Server: 1}); err == nil {
+	if _, err := svc.AddOne(AddOneInput{Username: "0900000001", Password: "", Server: 1}); err == nil {
 		t.Fatal("AddOne phải từ chối SĐT để trống mật khẩu")
 	}
 

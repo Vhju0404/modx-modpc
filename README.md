@@ -2,12 +2,12 @@
   <img src="build/promo_banner.png" alt="MOD X · H TEAM — Mod PC Full Auto 24/7 (Ngọc Rồng Online)" width="100%" />
 </p>
 
-# MOD X · H TEAM — Mod PC Full Auto 24/7 (v2.0.7)
+# MOD X · H TEAM — Mod PC Full Auto 24/7 (v2.0.8)
 
-> 🚀 **Điểm mới v2.0.7:**
-> - **Phím tắt bật/tắt nhanh Tàn Sát (`F5`) + thanh báo nổi Glass `0ms`:** mặc định **`F5`** (tránh bẫy `Alt+F4` khi `Alt+Tab`), có nút xoay đổi nhanh **`F5 / ~ / F6 / [ / ] / Tắt`** ngay trong **Auto Train → Chức Năng**, chặn `Alt/Ctrl`/Chat/Captcha/ô nhập chữ, debounce `220ms` và tự dọn cờ đánh nhanh khi tắt.
-> - **Tối ưu chống bị KS & bám quái sống chuẩn Up SM Pro v2.6.4:** nhận diện đối thủ thật trong khu (`cluster_w = 20/60/140`), nhảy thẳng tâm quái khi có đối thủ, rút thời gian né quái trượt `10s → 3.5s` & tự mở khóa `0ms` ngay khi quái hồi sinh (`cmd=-13`), thêm tùy chọn **KS Vàng (Né Quái `<70% HP` Khi Có Người)** bắt gói `cmd=54`.
-> - **Kế thừa trọn bộ v2.0.6:** vá đánh thường Không TĐLT `0` kick *"Lỗi đa mục tiêu"*, Tàn Sát AIMD sàn động `415–560ms` + nhảy đón quái `0ms`, Log Up Vàng SSOT, Auto Vứt Đồ `20/20`, Vé riêng tư, Fresh DNS 22 SV & Auto-Updater tự tráo EXE đang chạy.
+> 🚀 **Điểm mới v2.0.8:**
+> - **Vá dứt điểm `Dọn Rác`, `Mua TDLT` (+ nút `Mua Ngay`), `Mua Thỏi Vàng` & lỗi sinh đôi `Auto SKH` (`AutoTrainShopHelper`):** chạy độc lập kể cả khi tắt Tàn Sát/Goback; đi đúng hành tinh (`TĐ M0 Bunma / NM M7 Dende / XD M14 Appule`); mở shop tươi (`ShopOpenNonce`); bán rác 2 bước `cmd=7` qua hàng đợi không kẹt popup + bảo vệ tuyệt đối SKH/cường hóa/đồ khóa/TĐLT/Porata/Capsule/Vé riêng tư/Thỏi vàng; mua TĐLT đủ 3 gói `521/1523/1524` ở Santa Map 5 kèm tự điền modal số lượng `cmd=-125`, xác minh trừ ngọc/tăng giờ thật & tự bật TĐLT; nới rộng hộp thoại Dọn Rác không đè chữ, tự chốt ô nhập số.
+> - **Vá triệt để `Auto Nhặt` — `"Không Nhặt Đồ Của Người Khác"` (`AutoPickupHelper`):** đổi đúng nhãn mặc định **BẬT xanh** (chặn hiểu ngược), khóa 1 hàm SSOT chỉ nhặt đúng đồ mình (`me.cID` / đệ `-me.cID`), chặn tuyệt đối đồ người khác & đồ rơi công khai (`other / 0 / -1`), kiểm đủ `D/S ItemID Nhặt/Loại Trừ` cả khi đã có `itemFocus`, blacklist đa ô `15s` ngay khi server từ chối nhặt và di chuyển an toàn khi không TĐLT.
+> - **Kế thừa trọn bộ v2.0.7:** phím tắt nhanh Tàn Sát **`F5`** (`0ms` Glass toast, xoay phím `F5 / ~ / F6 / [ / ] / Tắt`), Anti-KS bám quái sống gần nhất & gỡ né `0ms` + công tắc **KS Vàng**, vá đánh thường Không TĐLT `0` kick *"Lỗi đa mục tiêu"*, Tàn Sát AIMD sàn động `415–560ms`, Log Up Vàng SSOT, Auto Vứt Đồ `20/20`, Vé riêng tư, Fresh DNS 22 SV & Auto-Updater tự tráo EXE đang chạy.
 
 Bộ công cụ quản lý đa tài khoản (**Go + Wails v2**) kết hợp Game Client Ngọc Rồng Online (**Unity `2022.3.62f2` Mono C#**) mã nguồn mở **100%** chính chủ **MOD X · H TEAM (`HX`)**.
 

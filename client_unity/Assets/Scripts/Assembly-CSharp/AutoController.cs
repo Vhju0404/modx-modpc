@@ -3422,6 +3422,8 @@ public AutoController() {
 public void Close() {
     TrainSessionTracker.Shared.OnDisconnected();
     AutoDropManager.Shared.Reset();
+    AutoTrainShopHelper.Shared.Reset();
+    AutoPickupHelper.Shared.Reset();
     DelayTimerManager.instance.Method_Stop();
     AutoMapEngine.instance.Close();
     AutoItemModule.instance.Close();

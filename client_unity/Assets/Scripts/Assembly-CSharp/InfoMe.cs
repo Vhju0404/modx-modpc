@@ -79,6 +79,7 @@ public void HandleSystemMessage(string a, int b) {
         return;
     }
     MaintenanceGuard.OnServerNotice(a);
+    AutoPickupHelper.Shared.OnServerInfo(a);
     if (a.Contains("Hệ thống sẽ bảo trì sau")) {
         if (AutoCloseModule.instance != null) {
             AutoCloseModule.instance.anyItemMode = true;

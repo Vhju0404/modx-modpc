@@ -40,10 +40,37 @@ public long GetElapsed() {
             for (int i = 0; i < bag.Length; i++)
             {
                 Item item = bag[i];
-                if (item != null && item.template != null && item.template.id == 0x209
-                    && item.itemOption != null && item.itemOption.Length > 0 && item.itemOption[0] != null)
+                if (item != null && item.template != null
+                    && (item.template.id == AutoTrainShopHelper.ItemTdltBase
+                        || item.template.id == AutoTrainShopHelper.ItemTdltPack300
+                        || item.template.id == AutoTrainShopHelper.ItemTdltPack2000)
+                    && item.itemOption != null && item.itemOption.Length > 0)
                 {
-                    total += item.itemOption[0].param * 60000L;
+                    int mins = 0;
+                    for (int k = 0; k < item.itemOption.Length; k++)
+                    {
+                        ItemOption opt = item.itemOption[k];
+                        if (opt != null && opt.optionTemplate != null && opt.optionTemplate.id == 1 && opt.param > 0)
+                        {
+                            mins = opt.param;
+                            break;
+                        }
+                    }
+                    if (mins <= 0)
+                    {
+                        for (int k = 0; k < item.itemOption.Length; k++)
+                        {
+                            if (item.itemOption[k] != null && item.itemOption[k].param > 0)
+                            {
+                                mins = item.itemOption[k].param;
+                                break;
+                            }
+                        }
+                    }
+                    if (mins > 0)
+                    {
+                        total += mins * 60000L;
+                    }
                 }
             }
         }

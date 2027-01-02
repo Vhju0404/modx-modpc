@@ -18,7 +18,7 @@ public static class BuildModX
     private const string ProductName = "ModX_Game";
     private const string AndroidProductName = "MOD X NRO";
     private const string AndroidAppId = "com.modx.hteam.game";
-    private const string BundleVersion = "2.0.5";
+    private const string BundleVersion = "2.0.8";
     private const int AndroidVersionCode = 207;
     private const string DefaultScenePath = "Assets/NROL.unity";
 

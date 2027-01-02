@@ -183,6 +183,7 @@ public static class AutoControlArbiter
     {
         AutoTrainModule train = AutoTrainModule.instance;
         if (train == null) return;
+        AutoTrainShopHelper.Shared.Reset();
         bool wasActive = (train.boolSetting_juf != null && train.boolSetting_juf.value) || (train.gobackState != null && train.gobackState.kb_jsq != null && train.gobackState.kb_jsq.value);
         if (!wasActive) return;
         if (train.boolSetting_juf != null) train.boolSetting_juf.value = false;

@@ -1999,7 +1999,7 @@ public void SendShortData(sbyte a, sbyte b, short c) {
     writer.WriteByteValue(a);
     writer.WriteByteValue(b);
     writer.writeShort(c);
-    Socks5Session.WriteMessage(msg);
+    session.SendMessageQueued(msg);
     return;
     } catch (Exception ex) {
         mSystem.println(ex.Message + ex.StackTrace);

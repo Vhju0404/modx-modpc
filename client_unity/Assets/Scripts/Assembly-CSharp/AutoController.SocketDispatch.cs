@@ -132,6 +132,17 @@ public partial class AutoController
             if (AutoTrainModule.instance.gobackState != null && AutoTrainModule.instance.gobackState.kb_jsq != null) {
                 AutoTrainModule.instance.gobackState.kb_jsq.value = false;
             }
+            if (AutoTrainModule.instance.itemFilter != null && AutoTrainModule.instance.itemFilter.boolSetting_jtj != null) {
+                AutoTrainModule.instance.itemFilter.boolSetting_jtj.value = false;
+            }
+            if (AutoTrainModule.instance.progressTracker != null && AutoTrainModule.instance.progressTracker.boolSetting_jtr != null) {
+                AutoTrainModule.instance.progressTracker.boolSetting_jtr.value = false;
+            }
+            if (AutoTrainModule.instance.conditionChecker != null && AutoTrainModule.instance.conditionChecker.boolSetting_jty != null) {
+                AutoTrainModule.instance.conditionChecker.boolSetting_jty.value = false;
+            }
+            AutoTrainShopHelper.Shared.Reset();
+            AutoPickupHelper.Shared.Reset();
             AutoTrainModule.instance.perform(2, null);
         }
         if (AutoMoveSettings.instance != null && AutoMoveSettings.instance.toggles != null) {

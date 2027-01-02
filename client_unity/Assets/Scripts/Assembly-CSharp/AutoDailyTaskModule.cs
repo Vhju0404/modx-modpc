@@ -256,8 +256,9 @@ public void StartAuto() {
         if (me.itemFocus != null)
         {
             bool validGold = false;
+            bool blockOthers = ServerScr.instance != null && ServerScr.instance.IsBlockOtherPlayers();
             if (GameScr.ll_hqa != null && me.itemFocus.template != null && me.itemFocus.template.type == 9 &&
-                (me.itemFocus.playerId == me.cID || me.itemFocus.playerId == -1) &&
+                AutoPickupHelper.IsOwnerAllowed(me, me.itemFocus, blockOthers) &&
                 (ServerScr.instance == null || !ServerScr.instance.IsItemSkipped(me.itemFocus.itemMapID)))
             {
                 for (int i = 0; i < GameScr.ll_hqa.Size(); i++)
@@ -276,11 +277,12 @@ public void StartAuto() {
         }
         if (me.itemFocus == null && GameScr.ll_hqa != null)
         {
+            bool blockOthers = ServerScr.instance != null && ServerScr.instance.IsBlockOtherPlayers();
             for (int i = 0; i < GameScr.ll_hqa.Size(); i++)
             {
                 ItemMap item = (ItemMap)GameScr.ll_hqa.Get(i);
                 if (item != null && item.template != null &&
-                    (item.playerId == me.cID || item.playerId == -1) &&
+                    AutoPickupHelper.IsOwnerAllowed(me, item, blockOthers) &&
                     item.template.type == 9 &&
                     (ServerScr.instance == null || !ServerScr.instance.IsItemSkipped(item.itemMapID)))
                 {

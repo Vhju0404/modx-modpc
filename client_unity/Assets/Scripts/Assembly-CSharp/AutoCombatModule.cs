@@ -1187,6 +1187,7 @@ public void CastSkill() {
 
     long now = TimeUtils.GetCurrentTimeMillis();
     AutoTrainModule trMod = AutoTrainModule.instance;
+    if (AutoTrainShopHelper.Shared.IsBusy && !AutoControlArbiter.HasLiveBossInZone() && !AutoControlArbiter.HasLivePvpTargetInZone()) return;
     bool trainActive = trMod != null && trMod.boolSetting_juf != null && trMod.boolSetting_juf.value
         && AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Train);
 

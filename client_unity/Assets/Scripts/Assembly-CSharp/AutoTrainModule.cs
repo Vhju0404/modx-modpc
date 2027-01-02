@@ -395,6 +395,17 @@ public Mob GetMapById(int a) {
     return best;
 }
 
+public bool HasAnyActiveTrainWork()
+{
+    return AutoTrainShopHelper.Shared.IsBusy
+        || AutoTrainShopHelper.HasAnyActiveWork(
+        boolSetting_juf != null && boolSetting_juf.value,
+        gobackState != null && gobackState.kb_jsq != null && gobackState.kb_jsq.value,
+        itemFilter != null && itemFilter.boolSetting_jtj != null && itemFilter.boolSetting_jtj.value,
+        progressTracker != null && progressTracker.boolSetting_jtr != null && progressTracker.boolSetting_jtr.value,
+        conditionChecker != null && conditionChecker.boolSetting_jty != null && conditionChecker.boolSetting_jty.value);
+}
+
 // RVA: 0x1B7180 Offset: 0x1B5D80 VA: 0x101B7180 Slot: 5
 public void perform(int a, object b) {
     switch (a)
@@ -458,7 +469,9 @@ public void perform(int a, object b) {
         }
         case 2:
         {
-            if (boolSetting_juf.value || gobackState.kb_jsq.value)
+            bool combatOrGoback = (boolSetting_juf != null && boolSetting_juf.value)
+                || (gobackState != null && gobackState.kb_jsq != null && gobackState.kb_jsq.value);
+            if (combatOrGoback)
             {
                 AutoControlArbiter.AcquireMode(AutoControlArbiter.ControlMode.Train);
                 if (trainStartTime <= 0L)
@@ -468,12 +481,19 @@ public void perform(int a, object b) {
                     startGold = me != null ? me.xu : 0;
                     TrainSessionTracker.Shared.StartTrain(trainStartTime);
                 }
-                ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(AutoTrainModule.trainTimerKey, 100f, new Action(OnTrainTimerTick));
             }
             else
             {
                 trainStartTime = 0;
                 TrainSessionTracker.Shared.StopTrain();
+            }
+            if (HasAnyActiveTrainWork())
+            {
+                ((DelayTimerManager)(object)DelayTimerManager.instance).ScheduleTimer(AutoTrainModule.trainTimerKey, 100f, new Action(OnTrainTimerTick));
+            }
+            else
+            {
+                AutoTrainShopHelper.Shared.Reset();
                 ((DelayTimerManager)(object)DelayTimerManager.instance).RemoveTimer(AutoTrainModule.trainTimerKey);
             }
             break;
@@ -592,11 +612,11 @@ public void perform(int a, object b) {
         case 0xc:
         {
             List<UIWidget> list = new List<UIWidget>();
-            list.Add(new ToggleOptionItem("Trạng Thái", itemFilter.boolSetting_jtj));
+            list.Add(new ToggleOptionItem("Trạng Thái", itemFilter.boolSetting_jtj, 2, this, null));
             list.Add(new EditableValueItem("Túi Đồ Còn Dưới Ô Trống:", itemFilter.oh_jtp));
             list.Add(new EditableValueItem("Bán Vật Phẩm Rác Sao Dưới:", itemFilter.oh_jto));
             list.Add(new EditableValueItem("Danh Sách ItemID Cần Bán:", itemFilter.oh_jtq));
-            DialogWindow.instance.Show("Dọn Rác", 0xf0, 0x96, list);
+            DialogWindow.instance.Show("Dọn Rác", 0x110, 0x96, list);
             break;
         }
         case 0xd:
@@ -704,10 +724,11 @@ public void perform(int a, object b) {
         case 0x15:
         {
             List<UIWidget> list = new List<UIWidget>();
-            list.Add(new ToggleOptionItem("Trạng Thái", progressTracker.boolSetting_jtr));
+            list.Add(new ToggleOptionItem("Trạng Thái", progressTracker.boolSetting_jtr, 2, this, null));
             list.Add(new EditableValueItem("TDLT ItemID:", progressTracker.oh_jtx));
             list.Add(new EditableValueItem("Số Lượng Mua:", progressTracker.oh_jtw));
-            DialogWindow.instance.Show("Mua TDLT", 200, 0x6e, list);
+            list.Add(new ModuleCommandItem("Mua Ngay", this, 0x1b));
+            DialogWindow.instance.Show("Mua TDLT", 215, 0x86, list);
             break;
         }
         case 0x16:
@@ -725,7 +746,7 @@ public void perform(int a, object b) {
         case 0x17:
         {
             List<UIWidget> list = new List<UIWidget>();
-            list.Add(new ToggleOptionItem("Trạng Thái", conditionChecker.boolSetting_jty));
+            list.Add(new ToggleOptionItem("Trạng Thái", conditionChecker.boolSetting_jty, 2, this, null));
             list.Add(new EditableValueItem("Mua Thỏi Vàng Khi Có Ít Nhất:", conditionChecker.oh_jub));
             DialogWindow.instance.Show("Mua Thỏi Vàng", 0x104, 0x50, list);
             break;
@@ -746,6 +767,15 @@ public void perform(int a, object b) {
         case 0x1a:
         {
             TrainAntiKsHelper.SaveKsGoldPref(ksGoldSkipDamaged != null && ksGoldSkipDamaged.value);
+            break;
+        }
+        case 0x1b:
+        {
+            if (TField.instance != null) TField.instance.setFocus(false);
+            if (AutoTrainShopHelper.Shared.RequestImmediateTdltBuy(this, TimeUtils.GetCurrentTimeMillis()))
+            {
+                perform(2, null);
+            }
             break;
         }
     }
@@ -811,57 +841,12 @@ private void InitTrainData() {
     Char me = Char.GetChar();
     if (me == null) return;
     if (!AutoControlArbiter.CanRun(AutoControlArbiter.ControlMode.Train)) return;
+    if (AutoTrainShopHelper.Shared.Tick(this, me, TimeUtils.GetCurrentTimeMillis())) return;
     int i = 0;
-    int j = 0;
     Command cmd = null;
-    Npc npc = null;
     Mob target = null;
-    if (!itemFilter.boolSetting_jtj.value)
     {
-        itemFilter.sellingInProgress = false;
-    }
-    if (!progressTracker.boolSetting_jtr.value)
-    {
-        progressTracker.isReady = false;
-    }
-    if (!conditionChecker.boolSetting_jty.value)
-    {
-        conditionChecker.alwaysPass = false;
-    }
-    if (!itemFilter.sellingInProgress)
-    {
-        if (itemFilter.boolSetting_jtj.value && me.arrItemBag != null)
         {
-            Item[] bag = me.arrItemBag;
-            int empty = 0;
-            for (i = 0; i < bag.Length; i++)
-            {
-                if (bag[i] == null)
-                {
-                    empty++;
-                }
-            }
-            if (empty < itemFilter.minEmptySlots)
-            {
-                for (i = 0; i < bag.Length; i++)
-                {
-                    if (bag[i] != null && itemFilter.CheckItem(bag[i]))
-                    {
-                        goto FilterMatched;
-                    }
-                }
-            }
-        }
-        if (!progressTracker.isReady)
-        {
-            if (progressTracker.boolSetting_jtr.value && !GameScr.autoCombatOn && progressTracker.GetElapsed() <= 0)
-            {
-                goto ProgressDone;
-            }
-            if (conditionChecker.CheckCondition())
-            {
-                goto ItemFound;
-            }
             if (useColdItem.value)
             {
                 if (TileMap.ll_nqu != null && TileMap.ll_nqu.Size() > 0)
@@ -1270,16 +1255,7 @@ private void InitTrainData() {
             npcTask.onCancelChat();
             return;
         }
-        else
-        {
-            goto ProgressDone;
-        }
     }
-    else
-    {
-        goto FilterMatched;
-    }
-    return;
     ZoneBlock:
     gobackState.tickCount++;
     if (Char.GetChar().meDead)
@@ -1302,246 +1278,6 @@ private void InitTrainData() {
     GameCanvas.menu.menuSelectedItem = i;
     amuletTickCounter = 0;
     AutoController.instance.RunCommand(cmd);
-    return;
-    ItemFound:
-    DialogWindow.instance.Close();
-    conditionChecker.alwaysPass = true;
-    if (me.meDead)
-    {
-        if (gobackState.kb_jsq.value)
-        {
-            goto ReturnTownFromDead;
-        }
-        return;
-    }
-    if (TileMap.mapID == 5)
-    {
-        npc = GameScr.GetFont((short)0x27);
-        if (npc == null)
-        {
-            return;
-        }
-        me.npcFocus = npc;
-        if (Math.Abs(npc.cx - me.cx) > 0x3C || Math.Abs(npc.cy - me.cy) > 0x3C)
-        {
-            goto SetRangeTail;
-        }
-        shopActionCounter++;
-        if (shopActionCounter % 0xC != 0)
-        {
-            return;
-        }
-        if (me.xu < 37000000)
-        {
-            conditionChecker.alwaysPass = false;
-            shopActionCounter = 0;
-            return;
-        }
-        if (me.arrItemShop != null)
-        {
-            for (i = 0; i < me.arrItemShop.Length; i++)
-            {
-                if (me.arrItemShop[i] == null)
-                {
-                    continue;
-                }
-                for (j = 0; j < me.arrItemShop[i].Length; j++)
-                {
-                    Item shopItem = me.arrItemShop[i][j];
-                    if (shopItem != null && shopItem.template != null && shopItem.template.id == 0x1C9)
-                    {
-                        Service.GetInstance().buyItem(0, 0x1C9, 0);
-                        return;
-                    }
-                }
-            }
-        }
-        if (GameCanvas.menu.showMenu && GameCanvas.menu.menuItems != null && GameCanvas.menu.menuItems.Size() > 0)
-        {
-            for (i = 0; i < GameCanvas.menu.menuItems.Size(); i++)
-            {
-                cmd = (Command)GameCanvas.menu.menuItems.Get(i);
-                if (cmd == null || cmd.caption == null)
-                {
-                    continue;
-                }
-                string cap = cmd.caption.ToLower();
-                if ((cap.Contains("cửa") && cap.Contains("hàng")) || cap.Contains("shop"))
-                {
-                    GameCanvas.menu.menuSelectedItem = i;
-                    AutoController.instance.RunCommand(cmd);
-                    return;
-                }
-            }
-            goto ShopExhaust;
-        }
-        if (npc.template != null)
-        {
-            Service.GetInstance().requestMapSelect(npc.template.npcTemplateId);
-        }
-        return;
-    }
-    if (AutoMapEngine.instance != null)
-    {
-        AutoMapEngine.instance.goToMap(5);
-    }
-    return;
-    ProgressDone:
-    if (!progressTracker.isReady)
-    {
-        progressTracker.trainCount = progressTracker.itemQuantity;
-    }
-    DialogWindow.instance.Close();
-    progressTracker.isReady = true;
-    if (me.meDead)
-    {
-        if (gobackState.kb_jsq.value)
-        {
-            goto ReturnTownFromDead;
-        }
-        return;
-    }
-    if (TileMap.mapID == 5)
-    {
-        npc = GameScr.GetFont((short)0x27);
-        if (npc == null)
-        {
-            return;
-        }
-        me.npcFocus = npc;
-        if (Math.Abs(npc.cx - me.cx) > 0x3C || Math.Abs(npc.cy - me.cy) > 0x3C)
-        {
-            goto SetRangeTail;
-        }
-        shopActionCounter++;
-        if (shopActionCounter % 0xC != 0)
-        {
-            return;
-        }
-        if (progressTracker.trainCount < 1)
-        {
-            progressTracker.isReady = false;
-            shopActionCounter = 0;
-            return;
-        }
-        if (me.arrItemShop != null)
-        {
-            for (i = 0; i < me.arrItemShop.Length; i++)
-            {
-                if (me.arrItemShop[i] == null)
-                {
-                    continue;
-                }
-                for (j = 0; j < me.arrItemShop[i].Length; j++)
-                {
-                    Item shopItem = me.arrItemShop[i][j];
-                    if (shopItem != null && shopItem.template != null && shopItem.template.id == 0x209)
-                    {
-                        if (progressTracker.targetItemId == 0x209)
-                        {
-                            Service.GetInstance().buyItem(1, 0x209, 0);
-                        }
-                        else if (!AutoController.instance.IsTargetValid(0x209))
-                        {
-                            Service.GetInstance().buyItem(1, 0x209, 0);
-                            return;
-                        }
-                        else
-                        {
-                            Service.GetInstance().buyItem(1, progressTracker.targetItemId, 0);
-                        }
-                        progressTracker.trainCount--;
-                        return;
-                    }
-                }
-            }
-        }
-        if (GameCanvas.menu.showMenu && GameCanvas.menu.menuItems != null && GameCanvas.menu.menuItems.Size() > 0)
-        {
-            for (i = 0; i < GameCanvas.menu.menuItems.Size(); i++)
-            {
-                cmd = (Command)GameCanvas.menu.menuItems.Get(i);
-                if (cmd == null || cmd.caption == null)
-                {
-                    continue;
-                }
-                string cap = cmd.caption.ToLower();
-                if ((cap.Contains("cửa") && cap.Contains("hàng")) || cap.Contains("shop"))
-                {
-                    GameCanvas.menu.menuSelectedItem = i;
-                    AutoController.instance.RunCommand(cmd);
-                    return;
-                }
-            }
-            goto ShopExhaust;
-        }
-        if (npc.template != null)
-        {
-            Service.GetInstance().requestMapSelect(npc.template.npcTemplateId);
-        }
-        return;
-    }
-    if (AutoMapEngine.instance != null)
-    {
-        AutoMapEngine.instance.goToMap(5);
-    }
-    return;
-    FilterMatched:
-    itemFilter.sellingInProgress = true;
-    if (me.meDead)
-    {
-        if (gobackState.kb_jsq.value)
-        {
-            goto ReturnTownFromDead;
-        }
-        return;
-    }
-    {
-        if (TileMap.mapID == 0)
-        {
-            npc = GameScr.GetFont((short)7);
-            if (npc == null)
-            {
-                return;
-            }
-            me.npcFocus = npc;
-            if (Math.Abs(npc.cx - me.cx) > 0x3C || Math.Abs(npc.cy - me.cy) > 0x3C)
-            {
-                SetRange(npc.cx, npc.cy - 3);
-                return;
-            }
-            shopActionCounter++;
-            if (shopActionCounter % 0xC != 0)
-            {
-                return;
-            }
-            if (me.arrItemBag != null)
-            {
-                for (i = me.arrItemBag.Length - 1; i >= 0; i--)
-                {
-                    if (me.arrItemBag[i] != null && itemFilter.CheckItem(me.arrItemBag[i]))
-                    {
-                        Service.GetInstance().SendShortData(0, 1, (short)me.arrItemBag[i].indexUI);
-                        Service.GetInstance().SendShortData(1, 1, (short)me.arrItemBag[i].indexUI);
-                        return;
-                    }
-                }
-            }
-            itemFilter.sellingInProgress = false;
-            shopActionCounter = 0;
-            return;
-        }
-        if (AutoMapEngine.instance != null)
-        {
-            AutoMapEngine.instance.goToMap(0);
-        }
-        return;
-    }
-    SetRangeTail:
-    SetRange(npc.cx, npc.cy - 3);
-    return;
-    ShopExhaust:
-    AutoController.instance.closeAllPopups();
     return;
 }
 }

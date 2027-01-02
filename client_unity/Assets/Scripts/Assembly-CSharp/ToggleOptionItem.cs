@@ -49,6 +49,7 @@ public ToggleOptionItem(string a, BoolHolder b, int c, ICommandHandler d, object
 
 // RVA: 0x1C02B0 Offset: 0x1BEEB0 VA: 0x101C02B0 Slot: 7
 public override void OnAction() {
+    if (TField.instance != null) TField.instance.setFocus(false);
     setting.OnChanged();
     if (ownerModule != null)
     {

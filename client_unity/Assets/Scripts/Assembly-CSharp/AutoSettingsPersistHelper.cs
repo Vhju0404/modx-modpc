@@ -12,6 +12,7 @@ public static class AutoSettingsPersistHelper
     public const sbyte MAGIC_ATKCHR = 0x41; // 'A'
     public const sbyte MAGIC_STUN = 0x54;   // 'T'
     public const sbyte VERSION_1 = 1;
+    public const sbyte VERSION_PICKUP_V2 = 2;
 
     // --- 1. ServerScr (Auto Nhặt) ---
     public static void CommitPickupInputs(ServerScr s)
@@ -29,7 +30,7 @@ public static class AutoSettingsPersistHelper
     {
         if (writer == null || s == null) return;
         writer.WriteSByte(MAGIC_PICKUP);
-        writer.WriteSByte(VERSION_1);
+        writer.WriteSByte(VERSION_PICKUP_V2);
         writer.WriteBool(s.vecServer != null && s.vecServer.value);
         writer.WriteBool(s.cmdCheck != null && s.cmdCheck.value);
         writer.WriteBool(s.cmdGlobal != null && s.cmdGlobal.value);
@@ -46,7 +47,8 @@ public static class AutoSettingsPersistHelper
             if (magic == MAGIC_PICKUP && ver >= 1)
             {
                 if (s.vecServer != null) s.vecServer.value = reader.ReadBool();
-                if (s.cmdCheck != null) s.cmdCheck.value = reader.ReadBool();
+                bool savedCheck = reader.ReadBool();
+                if (s.cmdCheck != null) s.cmdCheck.value = ver >= VERSION_PICKUP_V2 ? savedCheck : true;
                 if (s.cmdGlobal != null) s.cmdGlobal.value = reader.ReadBool();
                 if (s.cmdVietNam != null) s.cmdVietNam.value = reader.ReadBool();
             }

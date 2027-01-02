@@ -13,6 +13,7 @@ public sealed class AutoSkhShopManager
 
     private string activeTrip = string.Empty; // "bar" | "tdlt" | "clover" | "ticket" | "title" | "charm"
     private long tripStartMs;
+    private int tripShopNonce = -1;
     private long lastActMs;
     private long barCdUntil;
     private long tdltCdUntil;
@@ -46,6 +47,14 @@ public sealed class AutoSkhShopManager
         else if (p.GemLockType == "total") avail = (long)me.luong + (long)me.luongKhoa;
         else avail = me.luong;
         return avail - gemCost >= p.MinGemKeep;
+    }
+
+    /// <summary>Đăng ký sẵn số lượng mua để Controller2 (case -125) tự điền ClientInput.</summary>
+    public static void ArmClientInput(int qty, long nowMs)
+    {
+        if (qty <= 0) return;
+        pendingInputQty = qty;
+        pendingInputExpireMs = nowMs + 5000L;
     }
 
     /// <summary>Hook trong Controller2 (case -125): tự điền số lượng mua Santa khi đang mua hàng loạt.</summary>
@@ -118,6 +127,8 @@ public sealed class AutoSkhShopManager
     {
         activeTrip = trip;
         tripStartMs = nowMs;
+        CloseUi();
+        tripShopNonce = AutoTrainShopHelper.ShopOpenNonce;
         lastActMs = 0L;
     }
 
@@ -178,17 +189,21 @@ public sealed class AutoSkhShopManager
             StatusText = "Tới gặp Santa";
             return;
         }
-        if (GameCanvas.panel != null && GameCanvas.panel.isShow && me.arrItemShop != null)
+        if (AutoTrainShopHelper.ShopOpenNonce != tripShopNonce && GameCanvas.panel != null && GameCanvas.panel.isShow && me.arrItemShop != null)
         {
             if (nowMs - lastActMs < 900L) return;
             lastActMs = nowMs;
             int wantId = ResolveSantaItemId(p);
             int qty = ResolveSantaQty(p);
-            Item shopIt = FindShopItem(me, wantId);
-            if (shopIt == null && activeTrip == "tdlt" && wantId != 521)
+            Item shopIt;
+            bool isPrereq521 = false;
+            if (activeTrip == "tdlt")
             {
-                wantId = 521;
-                shopIt = FindShopItem(me, 521);
+                wantId = AutoTrainShopHelper.ResolveTdltBuyTargetId(me.arrItemShop, wantId, HasInBag(me, AutoTrainShopHelper.ItemTdltBase), out shopIt, out isPrereq521);
+            }
+            else
+            {
+                shopIt = FindShopItem(me, wantId);
             }
             if (shopIt == null)
             {
@@ -199,7 +214,7 @@ public sealed class AutoSkhShopManager
             if (activeTrip != "bar")
             {
                 int unitCost = ExtractGemCost(shopIt);
-                if (unitCost > 0 && !HasGemBudget(me, p, unitCost * qty))
+                if (unitCost > 0 && !HasGemBudget(me, p, unitCost * (isPrereq521 ? 1 : qty)))
                 {
                     StatusText = "Chạm mức giữ Ngọc (" + p.MinGemKeep + ") — dừng mua";
                     FinishTrip(nowMs, 300000L);
@@ -211,14 +226,15 @@ public sealed class AutoSkhShopManager
                 FinishTrip(nowMs, 60000L);
                 return;
             }
-            sbyte buyType = shopIt.buyType >= 0 ? shopIt.buyType : (sbyte)(activeTrip == "bar" ? 0 : 1);
-            if (qty > 1)
-            {
-                pendingInputQty = qty;
-                pendingInputExpireMs = nowMs + 5000L;
-            }
-            Service.GetInstance().buyItem(buyType, wantId, qty > 1 ? qty : 0);
+            sbyte buyType = AutoTrainShopHelper.ResolveShopBuyType(shopIt, (sbyte)(activeTrip == "bar" ? 0 : 1));
+            int sendQty = isPrereq521 ? 1 : qty;
+            ArmClientInput(sendQty, nowMs);
+            Service.GetInstance().buyItem(buyType, wantId, sendQty > 1 ? sendQty : 0);
             StatusText = "Mua Santa: " + (shopIt.template != null ? shopIt.template.name : wantId.ToString());
+            if (isPrereq521)
+            {
+                return;
+            }
             if (activeTrip == "title")
             {
                 AutoSkhLootFilter.TrackedTitleExpiryMs = nowMs + 3600000L;
@@ -231,7 +247,8 @@ public sealed class AutoSkhShopManager
             if (nowMs - lastActMs >= 1100L)
             {
                 lastActMs = nowMs;
-                Service.GetInstance().addPartyAccept(npcId);
+                if (npc != null) me.npcFocus = npc;
+                Service.GetInstance().requestMapSelect(npcId);
             }
             StatusText = "Mở menu Santa";
         }
@@ -242,8 +259,11 @@ public sealed class AutoSkhShopManager
                 ? FindMenuIndexContains("danhhieu", "cuahang", "shop")
                 : FindMenuIndexContains("cuahang", "shop", "dongy");
             if (idx < 0) idx = 0;
-            Service.GetInstance().confirmMenu((short)npcId, (sbyte)idx);
-            GameCanvas.menu.doCloseMenu();
+            if (!AutoTrainShopHelper.TryRunNpcMenuOption(me, npc, idx))
+            {
+                Service.GetInstance().confirmMenu((short)npcId, (sbyte)idx);
+                GameCanvas.menu.doCloseMenu();
+            }
         }
     }
 
@@ -257,7 +277,7 @@ public sealed class AutoSkhShopManager
             StatusText = "Tới gặp Bà Hạt Mít";
             return;
         }
-        if (GameCanvas.panel != null && GameCanvas.panel.isShow && me.arrItemShop != null)
+        if (AutoTrainShopHelper.ShopOpenNonce != tripShopNonce && GameCanvas.panel != null && GameCanvas.panel.isShow && me.arrItemShop != null)
         {
             if (nowMs - lastActMs < 900L) return;
             lastActMs = nowMs;
@@ -291,7 +311,8 @@ public sealed class AutoSkhShopManager
             if (nowMs - lastActMs >= 1100L)
             {
                 lastActMs = nowMs;
-                Service.GetInstance().addPartyAccept(npcId);
+                if (npc != null) me.npcFocus = npc;
+                Service.GetInstance().requestMapSelect(npcId);
             }
             StatusText = "Mở menu Bà Hạt Mít";
         }
@@ -304,8 +325,11 @@ public sealed class AutoSkhShopManager
             else durIdx = FindMenuIndexContains("1gio");
             int idx = durIdx >= 0 ? durIdx : FindMenuIndexContains("cuahangbua", "bua", "cuahang");
             if (idx < 0) idx = 0;
-            Service.GetInstance().confirmMenu((short)npcId, (sbyte)idx);
-            GameCanvas.menu.doCloseMenu();
+            if (!AutoTrainShopHelper.TryRunNpcMenuOption(me, npc, idx))
+            {
+                Service.GetInstance().confirmMenu((short)npcId, (sbyte)idx);
+                GameCanvas.menu.doCloseMenu();
+            }
         }
     }
 
