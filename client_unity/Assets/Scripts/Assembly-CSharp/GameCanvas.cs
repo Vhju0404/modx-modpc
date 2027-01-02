@@ -2230,11 +2230,6 @@ public void PaintTop(mGraphics a) {
         }
     }
     TopNotifyBanner.Paint(g_arg);
-    if (!Main.isPC) { MobileMenuButton.instance.Draw(g_arg); }
-    if (GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Draw(g_arg); }
-    if (DialogWindow.instance.isShown) {
-        DialogWindow.instance.Draw(g_arg);
-    }
     if (GameCanvas.currentDialog == null) {
         if (GameCanvas.menu != null && GameCanvas.menu.showMenu) {
             GameCanvas.PaintShadow(g_arg);
@@ -2242,12 +2237,6 @@ public void PaintTop(mGraphics a) {
         }
     } else {
         GameCanvas.currentDialog.paint(g_arg);
-    }
-    AutoController ac = (AutoController)(object)AutoController.instance;
-    if (ac.bh_jon != null && ac.bh_jon.isShow) {
-        ac.bh_jon.Paint(g_arg);
-    } else if (GameDialog.instance.isVisible) {
-        GameDialog.instance.Paint(g_arg);
     }
     GameScr.ds_hvx.Paint(g_arg);
     GameScr.ds_hvy.Paint(g_arg);
@@ -2266,6 +2255,18 @@ public void PaintTop(mGraphics a) {
         if (elem is ChatPopup && elem != ChatPopup.currChatPopup && elem != ChatPopup.serverChatPopUp) {
             elem.paint(g_arg);
         }
+    }
+    // Vẽ nút MENU X, Menu Auto và DialogWindow lên trên thông báo chạy (ds_hvy) / khung thoại NPC
+    if (!Main.isPC) { MobileMenuButton.instance.Draw(g_arg); }
+    if (GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Draw(g_arg); }
+    if (DialogWindow.instance.isShown) {
+        DialogWindow.instance.Draw(g_arg);
+    }
+    AutoController ac = (AutoController)(object)AutoController.instance;
+    if (ac.bh_jon != null && ac.bh_jon.isShow) {
+        ac.bh_jon.Paint(g_arg);
+    } else if (GameDialog.instance.isVisible) {
+        GameDialog.instance.Paint(g_arg);
     }
     if (GameCanvas.currentDialog != null) {
         GameCanvas.currentDialog.paint(g_arg);

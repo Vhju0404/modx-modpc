@@ -52,7 +52,10 @@ public long lastGuardCheckTime; // 0x78
 private long cooldownEndTime; // 0x80
 public long lastSpecialSkillTime; // 0x88
 private long lastAttackPacketSentMs;
+private long lastSkillSwitchMs;
 private const long MinInterSkillGapMs = 90L;
+
+internal void NoteSkillSwitched(long nowMs) { lastSkillSwitchMs = nowMs; }
 
 // Methods
 
@@ -1208,12 +1211,28 @@ public void CastSkill() {
     if (trainActive && !npcTask.isCharging() && !me.skillStateY)
     {
         TrainFarmOptimizer.TryFastPositionForTrain(trMod, me, targetValid ? target : null, me.myskill, now);
-        if ((now - lastAttackPacketSentMs) < MinInterSkillGapMs) return;
+        if (!GameScr.autoCombatOn && trMod != null && (now - trMod.LastNonTdltMoveMs) < TrainFarmOptimizer.NonTdltMoveSettleMs) return;
+        if (!GameScr.autoCombatOn && (now - lastSkillSwitchMs) < TrainFarmOptimizer.NonTdltSkillSwitchSettleMs) return;
         bool hasSelectedAtk;
         Skill readyAtk = TrainFarmOptimizer.PickBestReadyAttackSkill(me, target, now, out hasSelectedAtk);
+        if (!GameScr.autoCombatOn && (now - lastSkillSwitchMs) < 500L
+            && TrainFarmOptimizer.IsSelectedAttackSkill(me.myskill)
+            && TrainFarmOptimizer.IsSkillReadyForAuto(me.myskill, now)
+            && me.cMP >= me.myskill.GetRemainCooldown())
+        {
+            readyAtk = me.myskill;
+        }
+        bool willSwitch = readyAtk != null && me.myskill != readyAtk;
+        long minGap = TrainFarmOptimizer.ComputeMinAttackGapMs(GameScr.autoCombatOn, willSwitch, TrainSessionTracker.Shared.DynamicFloorMs);
+        if ((now - lastAttackPacketSentMs) < minGap) return;
         if (readyAtk != null)
         {
-            if (me.myskill != readyAtk) npcTask.UseSkill(readyAtk, true);
+            if (willSwitch)
+            {
+                npcTask.UseSkill(readyAtk, true);
+                lastSkillSwitchMs = now;
+                if (!GameScr.autoCombatOn) return;
+            }
         }
         else if (hasSelectedAtk)
         {

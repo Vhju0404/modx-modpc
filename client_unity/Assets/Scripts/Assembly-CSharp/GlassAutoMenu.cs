@@ -134,6 +134,13 @@ public class GlassAutoMenu
             () => GlassUiTheme.GlassPanel, () => { GlassUiTheme.GlassPanel = !GlassUiTheme.GlassPanel; });
         AddToggle("Giao Diện\nLưu Ly", GlassIconId.LayersGlass,
             () => GlassUiTheme.GlassUi, () => { GlassUiTheme.GlassUi = !GlassUiTheme.GlassUi; });
+
+        // Row 5 (Mobile-only convenience shortcuts: in-app Proxy & Captcha AI without needing PC QLTK)
+        if (!Main.isPC)
+        {
+            AddAction("Cài Đặt\nProxy", GlassIconId.KeyLogin, () => OpenModule(MobileProxySettingsModule.instance));
+            AddAction("Auto\nCaptcha", GlassIconId.EyeDisplay, () => OpenModule(AutoCaptchaModule.instance));
+        }
     }
 
     private void AddAction(string label, GlassIconId icon, Action onClick) { m_tiles.Add(new TileEntry { label = label, icon = icon, onClick = onClick }); }
@@ -163,10 +170,10 @@ public class GlassAutoMenu
         try
         {
             AutoController.instance.ShowNpcInfoPopup(
-                "MOD X - H TEAM — Lịch Sử Thay Đổi\n" +
-                "• Hành Trang & Rương Ngang (lưới 5 cột) ⇄ Dọc giữ màu game gốc\n" +
-                "• Menu X Dark Slate 4×8 + 4 bảng màu dịu mắt trên thanh tiêu đề\n" +
-                "• Phím X / Insert mở nhanh · ESC đóng từng tầng");
+                "MOD X - H TEAM — Mod PC / Android v2.0.5\n" +
+                "• Tàn Sát AIMD sàn động + Nhảy đón quái 0ms · Log Up Vàng SSOT\n" +
+                "• Auto Vứt Đồ chống nghẽn 20/20 · Vé riêng tư · Fresh DNS 22 SV\n" +
+                "• Android v2.0.5: Vá chạm bảng/bàn phím/chat/AutoLogin + Proxy trong game");
         }
         catch (Exception ex) { UnityEngine.Debug.LogException(ex); }
     }
@@ -179,7 +186,7 @@ public class GlassAutoMenu
         bool mobile = !Main.isPC;
 
         bool narrow = sw < 540f;
-        int cols = narrow ? 4 : 8;
+        int cols = mobile ? 5 : (narrow ? 4 : 8);
         int rows = Mathf.CeilToInt((float)m_tiles.Count / cols);
 
         float marginX = Mathf.Clamp(sw * (mobile ? 0.03f : 0.032f), 10f, mobile ? 64f : 34f);
@@ -232,8 +239,13 @@ public class GlassAutoMenu
 
         float gapX = Mathf.Clamp(m_bodyRect.width * 0.011f, 4f, mobile ? 18f : 10f);
         float gapY = Mathf.Clamp(m_bodyRect.height * 0.025f, 4f, mobile ? 18f : 10f);
-        float tileW = (m_bodyRect.width - gapX * (cols - 1)) / cols;
-        float tileH = narrow ? Mathf.Clamp(tileW * 0.72f, 50f, mobile ? 150f : 76f) : (m_bodyRect.height - gapY * (rows - 1)) / rows;
+        float sbReserve = (mobile && rows > 3) ? 14f : 0f;
+        float gridW = m_bodyRect.width - sbReserve;
+        float tileW = (gridW - gapX * (cols - 1)) / cols;
+        float visibleRows = mobile ? Math.Min(3f, (float)rows) : (float)rows;
+        float tileH = narrow
+            ? Mathf.Clamp(tileW * 0.72f, 50f, mobile ? 150f : 76f)
+            : (m_bodyRect.height - gapY * Mathf.Max(0f, visibleRows - 1f)) / Mathf.Max(1f, visibleRows);
 
         float totalContentH = rows * tileH + Mathf.Max(0, rows - 1) * gapY;
         m_maxScrollY = Mathf.Max(0f, totalContentH - m_bodyRect.height);
@@ -428,7 +440,9 @@ public class GlassAutoMenu
             DrawCircleHeaderButton(m_closeBtnRect, GlassIconId.HeaderClose, Main.isPC && !DialogWindow.instance.isShown && m_closeBtnRect.Contains(mp), false);
 
             GUI.BeginGroup(m_bodyRect);
-            int labelFontSize = Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(m_panelRect.width / 60f, m_panelRect.height / 28f)), 9, mobile ? 30 : 14);
+            int labelFontSize = mobile
+                ? Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(m_panelRect.width / 54f, m_panelRect.height / 24f)), 14, 28)
+                : Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(m_panelRect.width / 60f, m_panelRect.height / 28f)), 9, 14);
             GUIStyle labelStyle = GlassUiTheme.GetCardLabelStyle(labelFontSize);
 
             for (int i = 0; i < m_tiles.Count; i++)
@@ -441,6 +455,17 @@ public class GlassAutoMenu
                 GlassUiTheme.DrawGlassCard(localRect, tileRadius, hovered, t.isToggle && t.anim01 > 0.5f);
                 if (t.isToggle) DrawToggleTileContent(localRect, t, labelStyle);
                 else DrawActionTileContent(localRect, t, labelStyle);
+            }
+            if (mobile && m_maxScrollY > 1f)
+            {
+                float trackW = 6f;
+                float trackX = m_bodyRect.width - trackW - 2f;
+                float trackH = m_bodyRect.height;
+                GlassUiTheme.DrawRoundedFill(new Rect(trackX, 2f, trackW, trackH - 4f), new Color(1f, 1f, 1f, 0.14f), 3f);
+                float ratio = Mathf.Clamp(m_bodyRect.height / (m_bodyRect.height + m_maxScrollY), 0.18f, 0.92f);
+                float thumbH = Mathf.Max(28f, (trackH - 4f) * ratio);
+                float thumbY = 2f + ((trackH - 4f - thumbH) * (m_scrollY / m_maxScrollY));
+                GlassUiTheme.DrawRoundedFill(new Rect(trackX, thumbY, trackW, thumbH), new Color(pal.Accent.r, pal.Accent.g, pal.Accent.b, 0.85f), 3f);
             }
             GUI.EndGroup();
         }

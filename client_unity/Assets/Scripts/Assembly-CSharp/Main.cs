@@ -48,6 +48,8 @@ private int lastWheelEventFrame = -1;
 private int lastPumpFrame = -1;
 private int lastFixedFrame = -1;
 private int fixedCallsInFrame = 0;
+private int mobileDesiredHeight = 0;
+private float mobileStartRealtime = 0f;
 
 // Methods
 
@@ -86,11 +88,11 @@ private void Start() {
         if (string.IsNullOrEmpty(exeRoot)) exeRoot = AppDomain.CurrentDomain.BaseDirectory;
         Main.IMEI = !string.IsNullOrEmpty(exeRoot) ? Path.Combine(exeRoot, "Data\\Rms") : "Data\\Rms";
     }
+    Main.isPC = (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer);
     Main.isResBase = StorageUtil.ReadInt("ui_default") == 1;
     GlassUiTheme.WarmUpResources();
     FpsSettingsModule.instance.RefreshOptions();
     ((GraphicsSettingsModule)(object)GraphicsSettingsModule.instance).SaveAndApply();
-    Main.isPC = (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer);
     if (Main.isPC)
     {
         Time.timeScale = 2.5f;
@@ -125,25 +127,136 @@ private void Start() {
     Main.started = true;
     Main.typeClient = (Application.platform == RuntimePlatform.Android) ? 2 : 5;
     mSystem.clientType = Main.typeClient;
-    Input.simulateMouseWithTouches = true;
-    // Tắt stacktrace & spam log Warning/Log trên Android để giữ 60 FPS mượt mà trong OnGUI
+    // Tắt mô phỏng chuột đè lên touch; MobileTouchBridge tự đọc Input.touches + fallback chuột Emulator
+    Input.simulateMouseWithTouches = false;
+    Input.multiTouchEnabled = true;
+    // Tắt stacktrace & spam log Warning/Log trên Android để giữ mượt trong OnGUI
     Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
     Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
     UnityEngine.Debug.unityLogger.filterLogType = LogType.Error;
-    Time.timeScale = 2f;
+    // Mobile tối ưu CPU/GPU: mức Fast (mipmapLimit=0 sắc nét, shadows=0, AA=0, vSync=0), tắt Directional Light thừa
+    QualitySettings.SetQualityLevel(1, false);
+    QualitySettings.vSyncCount = 0;
+    Application.targetFrameRate = 60;
+    DisableUnused3DSceneOverhead();
+    // Giảm tải pixel fillrate cho màn hình FHD+/2K (2400x1080 -> 1600x720, zoomLevel=3, giảm ~55% tải GPU Mali)
     Screen.autorotateToPortrait = false;
     Screen.autorotateToPortraitUpsideDown = false;
     Screen.autorotateToLandscapeLeft = true;
     Screen.autorotateToLandscapeRight = true;
     Screen.orientation = ScreenOrientation.LandscapeLeft;
     Screen.sleepTimeout = SleepTimeout.NeverSleep;
+    mobileStartRealtime = Time.realtimeSinceStartup;
+    int longSide = Mathf.Max(Screen.width, Screen.height);
+    int shortSide = Mathf.Min(Screen.width, Screen.height);
+    if (StorageUtil.ReadInt("zoom_tool") <= 0 && shortSide > 720)
+    {
+        int targetH = 720;
+        int targetW = Mathf.Max(960, Mathf.RoundToInt(longSide * (targetH / (float)shortSide)));
+        targetW = (targetW / 2) * 2;
+        mobileDesiredHeight = targetH;
+        Screen.SetResolution(targetW, targetH, true);
+    }
+    // Mobile dùng nhịp mượt (~38 tick/s với FixedTimestep=0.03), tránh vòng xoáy FixedUpdate 66.7Hz của PC
+    Time.timeScale = 1.15f;
+}
+
+private static void DisableUnused3DSceneOverhead()
+{
+    try
+    {
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            cam.cullingMask = 0;
+            cam.allowMSAA = false;
+            cam.allowHDR = false;
+            cam.useOcclusionCulling = false;
+            Behaviour flare = cam.GetComponent("FlareLayer") as Behaviour;
+            if (flare != null) flare.enabled = false;
+        }
+        Light[] lights = UnityEngine.Object.FindObjectsOfType<Light>();
+        if (lights != null)
+        {
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i] != null) lights[i].enabled = false;
+            }
+        }
+    }
+    catch { }
 }
 
 // RVA: 0x1EF410 Offset: 0x1EE010 VA: 0x101EF410
 // Binary VA 0x101EF410 is Main.Update (Unity per-frame callback); clean Mono
 // agrees. src-2022 misnamed it SetInit, so Unity never called it and fps
 // stayed 0. Rename only -- body untouched, binary governs.
+private int lastEscapeHandledFrame = -1;
+
+private bool HandleEscapeBack()
+{
+    int curFrame = Time.frameCount;
+    if (lastEscapeHandledFrame == curFrame) return true;
+    if (ChatTextField.Instance() != null && ChatTextField.Instance().isShow)
+    {
+        ChatTextField.Instance().update();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (AutoController.instance != null && AutoController.instance.bh_jon != null && AutoController.instance.bh_jon.isShow)
+    {
+        AutoController.instance.bh_jon.update();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (GameCanvas.currentDialog != null && GameCanvas.currentDialog.center != null && GameCanvas.currentDialog.center.idAction == 0x22b2)
+    {
+        GameCanvas.CloseMenu();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (GameDialog.instance != null && GameDialog.instance.isVisible)
+    {
+        GameDialog.instance.Method_Close();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (DialogWindow.instance != null && DialogWindow.instance.isShown)
+    {
+        DialogWindow.instance.Close();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (GameCanvas.menu != null && GameCanvas.menu.showMenu)
+    {
+        GameCanvas.menu.showMenu = false;
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (GlassAutoMenu.instance != null && GlassAutoMenu.instance.IsShown)
+    {
+        GlassAutoMenu.instance.Close();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    if (!Main.isPC && GameCanvas.panel != null && GameCanvas.panel.isShow)
+    {
+        GameCanvas.panel.closePanel();
+        lastEscapeHandledFrame = curFrame;
+        return true;
+    }
+    return false;
+}
+
 private void Update() {
+    if (!Main.isPC)
+    {
+        MobileTouchBridge.PollInUpdate();
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            HandleEscapeBack();
+        }
+    }
     GlassIconAtlas.PrewarmTexturesImmediate(4);
     frameCount = frameCount + 1;
     deltaTime = deltaTime + Time.unscaledDeltaTime;
@@ -188,6 +301,10 @@ private void OnGUI() {
         {
             return;
         }
+        if (!Main.isPC && current != null && current.type != EventType.Repaint && current.type != EventType.KeyDown && current.type != EventType.KeyUp)
+        {
+            return;
+        }
         checkInput();
         int curFrame = Time.frameCount;
         if (lastPumpFrame != curFrame)
@@ -201,12 +318,12 @@ private void OnGUI() {
             {
                 paintTick = updateTick - 1;
             }
-            if (updateTick >= paintTick)
+            if (!Main.isPC || updateTick >= paintTick)
             {
                 try
                 {
                     ServerConfig.manager.PaintTop(Main.g);
-                    paintTick = paintTick + 1;
+                    paintTick = Main.isPC ? (paintTick + 1) : updateTick;
                     Main.g.CreateLineMaterial();
                 }
                 catch (Exception e)
@@ -288,9 +405,18 @@ private void FixedUpdate() {
         lastFixedFrame = curFrame;
         fixedCallsInFrame = 0;
     }
-    if (fixedCallsInFrame >= 2 && 9 < fixedTick)
+    int maxFixedPerFrame = Main.isPC ? 2 : 1;
+    if (fixedCallsInFrame >= maxFixedPerFrame && 9 < fixedTick)
     {
         return;
+    }
+    // Chờ xoay ngang & Screen.SetResolution(<=720p) ổn định trước khi khởi tạo ScreenScaler/MotherCanvas (tối đa 0.65s)
+    if (!Main.isPC && !isRun && mobileDesiredHeight > 0 && fixedTick >= 9)
+    {
+        if ((Screen.width < Screen.height || Screen.height > mobileDesiredHeight + 8) && (Time.realtimeSinceStartup - mobileStartRealtime) < 0.65f)
+        {
+            return;
+        }
     }
     fixedCallsInFrame++;
     fixedTick = fixedTick + 1;
@@ -298,6 +424,7 @@ private void FixedUpdate() {
     {
         setsizeChange();
         if (fixedCallsInFrame == 1) PumpMainThreadQueues();
+        if (!Main.isPC) MobileTouchBridge.DispatchOneStepForTick();
         updateTick = updateTick + 1;
         ServerConfig.manager.OpenMenu();
     }
@@ -308,6 +435,7 @@ private void OnApplicationFocus(bool hasFocus) {
     {
         try
         {
+            MobileTouchBridge.Reset();
             GameCanvas.updateBG();
             GameCanvas.clearKeyPressed();
             GameCanvas.keyAsciiPress = 0;
@@ -323,7 +451,7 @@ private void OnApplicationFocus(bool hasFocus) {
 private void checkInput() {
     Event ev = Event.current;
     int curFrame = Time.frameCount;
-    if (lastMousePollFrame != curFrame)
+    if (Main.isPC && lastMousePollFrame != curFrame)
     {
         lastMousePollFrame = curFrame;
         if (Input.GetMouseButtonDown(0))
@@ -385,12 +513,7 @@ private void checkInput() {
         }
         if (ev.keyCode == KeyCode.Escape)
         {
-            if (GameCanvas.currentDialog != null && GameCanvas.currentDialog.center != null && GameCanvas.currentDialog.center.idAction == 0x22b2) { GameCanvas.CloseMenu(); return; }
-            if (GameDialog.instance != null && GameDialog.instance.isVisible) { GameDialog.instance.Method_Close(); return; }
-            if (DialogWindow.instance != null && DialogWindow.instance.isShown) { DialogWindow.instance.Close(); return; }
-            if (GameCanvas.menu != null && GameCanvas.menu.showMenu) { GameCanvas.menu.showMenu = false; return; }
-            if (GlassAutoMenu.instance != null && GlassAutoMenu.instance.IsShown) { GlassAutoMenu.instance.Close(); return; }
-            if (!Main.isPC && GameCanvas.panel != null && GameCanvas.panel.isShow) { GameCanvas.panel.closePanel(); return; }
+            if (HandleEscapeBack()) return;
         }
         else if (ev.keyCode == KeyCode.Insert)
         {

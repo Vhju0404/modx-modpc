@@ -84,6 +84,7 @@ internal void SetRange(int a, int b) {
 }
 
 internal void MarkFastMoved(long nowMs) { lastMoveTime = nowMs; targetRefs = null; }
+internal long LastNonTdltMoveMs { get { return lastMoveTime; } }
 
 // RVA: 0x1B6AA0 Offset: 0x1B56A0 VA: 0x101B6AA0
 static AutoTrainModule() { }
@@ -1110,9 +1111,12 @@ private void InitTrainData() {
             if (npcTask == null || npcTask.isCharging()) return;
             if (me.hasStatusEff1 || me.hasStatusEff2 || me.holdEffID != 0) return;
             Skill best = TrainFarmOptimizer.PickBestTrainSkill(me);
-            if (best != null && (me.myskill != best || best.template.isBuffToPlayer() || me.myskill.template == null || me.myskill.template.icon_nes == null || !me.myskill.template.icon_nes.value))
+            bool castOwnsRot = AutoCombatModule.instance != null && AutoCombatModule.instance.boolSetting_jrf != null && AutoCombatModule.instance.boolSetting_jrf.value;
+            if (best != null && (best.template.isBuffToPlayer() || GameScr.autoCombatOn || !castOwnsRot || !TrainFarmOptimizer.IsSelectedAttackSkill(me.myskill)))
             {
+                bool didSwitch = me.myskill != best;
                 npcTask.UseSkill(best, true);
+                if (didSwitch && !GameScr.autoCombatOn && AutoCombatModule.instance != null) AutoCombatModule.instance.NoteSkillSwitched(TimeUtils.GetCurrentTimeMillis());
             }
             if (!GameScr.autoCombatOn)
             {
@@ -1149,16 +1153,9 @@ private void InitTrainData() {
                 }
                 int range = skInfo.rangeMove;
                 long now2 = TimeUtils.GetCurrentTimeMillis();
-                if (now2 - lastMoveTime < 60)
-                {
-                    return;
-                }
+                if (TrainFarmOptimizer.IsNonTdltBackingOff(now2) || now2 - lastMoveTime < TrainFarmOptimizer.NonTdltMoveGateMs) return;
                 lastMoveTime = now2;
-                if (TrainFarmOptimizer.IsFlyingMob(target) || TrainFarmOptimizer.NeedsResync(target))
-                {
-                    SetRange(standX, standY);
-                    return;
-                }
+                if (TrainFarmOptimizer.IsFlyingMob(target) || TrainFarmOptimizer.NeedsResync(target)) { TrainFarmOptimizer.StepBoundedToward(me, standX, standY, TrainFarmOptimizer.NonTdltMaxHopPx, TrainFarmOptimizer.IsFlyingMob(target)); return; }
                 bool moved = false;
                 int tries = 0;
             ZoneSearch:
@@ -1176,7 +1173,7 @@ private void InitTrainData() {
                         if (targetRefs == null || targetRefs.Count == 0)
                         {
                             targetRefs = null;
-                            TrainFarmOptimizer.StepBoundedToward(me, standX, standY, 108, false);
+                            TrainFarmOptimizer.StepBoundedToward(me, standX, standY, TrainFarmOptimizer.NonTdltMaxHopPx, false);
                             return;
                         }
                         int v = targetRefs[0].type;

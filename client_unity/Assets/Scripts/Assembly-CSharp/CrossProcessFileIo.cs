@@ -13,6 +13,7 @@ public static class CrossProcessFileIo
     private static readonly int[] WriteBackoffMs = new int[] { 15, 30, 60, 100, 150 };
     private static readonly int[] ReadBackoffMs = new int[] { 10, 20, 40, 80 };
     private static readonly Mutex SharedMutex = CreateSharedMutex();
+    private static string s_mobileLastEnsuredDir;
 
     private static bool IsMobilePlatform()
     {
@@ -133,6 +134,17 @@ public static class CrossProcessFileIo
             return null;
         }
         string targetPath = ResolvePath(path);
+        if (IsMobilePlatform())
+        {
+            try
+            {
+                return File.Exists(targetPath) ? File.ReadAllBytes(targetPath) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
         byte[] result = null;
         WithFileMutex(delegate
         {
@@ -208,6 +220,25 @@ public static class CrossProcessFileIo
             return;
         }
         string targetPath = ResolvePath(path);
+        if (IsMobilePlatform())
+        {
+            // Android/iOS chỉ chạy 1 tiến trình duy nhất; tránh tạo file .tmp + fs.Flush(true) (fsync đồng bộ)
+            // + File.Replace gây nghẽn FUSE 50-100ms/file trên Main Thread khi tải dữ liệu map/sprite/icon.
+            try
+            {
+                string dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir) && !string.Equals(dir, s_mobileLastEnsuredDir, StringComparison.Ordinal))
+                {
+                    if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    s_mobileLastEnsuredDir = dir;
+                }
+                File.WriteAllBytes(targetPath, data);
+            }
+            catch
+            {
+            }
+            return;
+        }
         WithFileMutex(delegate
         {
             string fullPath = Path.GetFullPath(targetPath);
@@ -310,6 +341,17 @@ public static class CrossProcessFileIo
             return;
         }
         string targetPath = ResolvePath(path);
+        if (IsMobilePlatform())
+        {
+            try
+            {
+                if (File.Exists(targetPath)) File.Delete(targetPath);
+            }
+            catch
+            {
+            }
+            return;
+        }
         WithFileMutex(delegate
         {
             try

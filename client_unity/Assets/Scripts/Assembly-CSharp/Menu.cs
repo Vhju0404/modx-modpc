@@ -491,6 +491,23 @@ public void updateMenuKey() {
             wantUpdateList = Menu.cmx < q;
         }
     }
+    if (GameCanvas.isPointerClick && !pointerIsDowning
+        && GameCanvas.isPointerHoldIn(menuY, menuWidth, w, menuH)
+        && Res.tan(GameCanvas.px - GameCanvas.pxFirst) < 20
+        && Res.tan(GameCanvas.py - GameCanvas.pyFirst) < 20
+        && cmRun == 0)
+    {
+        int fastIdx = ((GameCanvas.px - menuY) + Menu.cmtoX) / menuW;
+        if (fastIdx >= 0 && fastIdx < menuItems.Size())
+        {
+            cmRun = 0;
+            Menu.cmtoX = Menu.cmx;
+            pointerDownFirstX = -1000;
+            menuSelectedItem = fastIdx;
+            waitToPerform = 10;
+            GameCanvas.isPointerClick = false;
+        }
+    }
     if (GameCanvas.isPointerClick && pointerIsDowning)
     {
         int pY = GameCanvas.px;

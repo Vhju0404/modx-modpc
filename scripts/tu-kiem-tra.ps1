@@ -1,4 +1,4 @@
-﻿# Kịch bản tự kiểm tra toàn diện cho MOD X · H TEAM — Mod PC v2.0.5 (chạy xong tự thoát, không pause)
+﻿# Kịch bản tự kiểm tra toàn diện cho MOD X · H TEAM — Mod PC v2.0.6 (chạy xong tự thoát, không pause)
 # Kiểm tra: gofmt -> go vet -> JS syntax -> dò rò rỉ thương hiệu cũ/đường dẫn cá nhân (gồm cả LICENSE) ->
 #           unit test Go -> nhúng icon HX (tạm, luôn dọn .syso) -> build thẳng ra Ban_Chay\ModX_HTeam_ModPC.exe ->
 #           kiểm tra nhị phân -> smoke-check -> kiểm tra Unity Mono runtime trong Ban_Chay\ & độ sạch root ->

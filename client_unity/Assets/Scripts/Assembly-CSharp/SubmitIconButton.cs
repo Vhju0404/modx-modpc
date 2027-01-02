@@ -92,16 +92,20 @@ public override void clear() {
             return;
         }
     }
-    if (GameCanvas.isPointerJustRelease)
+    if (!Main.isPC && (Math.Abs(GameCanvas.px - GameCanvas.pxFirst) > 14 || Math.Abs(GameCanvas.py - GameCanvas.pyFirst) > 14))
     {
-        if (GameCanvas.isPointer(x - 0x14 + width, y, 0x28, height))
-        {
-            setDau();
-            setFocus(true);
-            return;
-        }
+        return;
     }
-    if (GameCanvas.isPointer(x, y, width - 0x14, height))
+    bool submitTap = Main.isPC ? GameCanvas.isPointerJustRelease : true;
+    int submitHitX = Main.isPC ? (x - 0x14 + width) : (x + width - 26);
+    int submitHitW = Main.isPC ? 0x28 : 34;
+    if (submitTap && isFocused && GameCanvas.isPointer(submitHitX, y - 2, submitHitW, height + 4))
+    {
+        setDau();
+        setFocus(false);
+        return;
+    }
+    if (GameCanvas.isPointer(x, y, width - (Main.isPC ? 0x14 : 18), height))
     {
         HandlePointerFocusAndSelect(GameCanvas.px);
         return;
@@ -110,9 +114,13 @@ public override void clear() {
     selAnchor = -1;
 }
 
+protected override void OnMobileKeyboardDone() {
+    setDau();
+}
+
 // RVA: 0x1E3810 Offset: 0x1E2410 VA: 0x101E3810 Slot: 8
 public override void setDau() {
-  owner.perform(buttonId, this);
+  if (owner != null) owner.perform(buttonId, this);
 }
 
 // RVA: 0x1E3230 Offset: 0x1E1E30 VA: 0x101E3230

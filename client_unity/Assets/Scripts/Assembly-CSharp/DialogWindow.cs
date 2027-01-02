@@ -32,6 +32,7 @@ public int scrollY; // 0x2C
 public int targetScrollY; // 0x30
 public int maxScrollY; // 0x34
 public bool isDragging; // 0x38
+public bool scrollDragStarted;
 public int dragStartX; // 0x3C
 public int dragLastY; // 0x40
 public int contentX; // 0x44
@@ -151,6 +152,7 @@ public void Close() {
   selectedItem = null;
   pressTime = 0f;
   isDragging = false;
+  scrollDragStarted = false;
   if (TField.instance != null) TField.instance.setFocus(false);
   return;
 }
@@ -163,6 +165,7 @@ private void updateScroll() {
     if (!GameCanvas.bRun)
     {
         isDragging = false;
+        scrollDragStarted = false;
     }
     else
     {
@@ -171,13 +174,23 @@ private void updateScroll() {
             if (GameCanvas.isPointerHoldIn(contentX, contentY, contentWidth, contentHeight))
             {
                 isDragging = true;
+                scrollDragStarted = false;
                 dragStartX = GameCanvas.pxFirst;
                 dragLastY = GameCanvas.pyFirst;
             }
         }
         if (isDragging)
         {
-            if (GameCanvas.py != dragLastY)
+            if (!scrollDragStarted)
+            {
+                int scrollSlop = Main.isPC ? 1 : 10;
+                if (Math.Abs(GameCanvas.py - GameCanvas.pyFirst) >= scrollSlop)
+                {
+                    scrollDragStarted = true;
+                    dragLastY = GameCanvas.py;
+                }
+            }
+            if (scrollDragStarted && GameCanvas.py != dragLastY)
             {
                 targetScrollY = (dragLastY - GameCanvas.py) + targetScrollY;
                 dragLastY = GameCanvas.py;
@@ -217,20 +230,31 @@ private void updateScroll() {
 
 // RVA: 0x3FDC80 Offset: 0x3FC880 VA: 0x103FDC80
 public void Update() {
+    int tapSlop = Main.isPC ? 0 : 14;
+    bool isTapGesture = Main.isPC
+        ? GameCanvas.pointerMoved
+        : (!scrollDragStarted
+            && Math.Abs(GameCanvas.px - GameCanvas.pxFirst) <= tapSlop
+            && Math.Abs(GameCanvas.py - GameCanvas.pyFirst) <= tapSlop);
     bool inside = GameCanvas.isPointer(x, y, width, height);
-    if (!inside && !isDragging)
+    if (!inside && !isDragging && !scrollDragStarted)
     {
-        if (GameCanvas.isPointerDown && GameCanvas.isPointerJustRelease && GameCanvas.isPointerClick)
+        bool closeOutside = Main.isPC
+            ? (GameCanvas.isPointerDown && GameCanvas.isPointerJustRelease && GameCanvas.isPointerClick)
+            : (GameCanvas.isPointerClick && isTapGesture && !GameCanvas.isPointer(x, y, width, height));
+        if (closeOutside)
         {
             Close();
             GameCanvas.resetBg();
             return;
         }
     }
-    if (GlassUiTheme.GlassPanel && GameCanvas.isPointerClick && GameCanvas.isPointerJustRelease
-        && GameCanvas.isPointer(x + width - 26, y, 26, 0x1a)
-        && GameCanvas.pxFirst >= x + width - 28 && GameCanvas.pxFirst <= x + width
-        && GameCanvas.pyFirst >= y && GameCanvas.pyFirst <= y + 0x1a)
+    int closeBtnW = Main.isPC ? 26 : 38;
+    int closeBtnH = Main.isPC ? 0x1a : 32;
+    if (GlassUiTheme.GlassPanel && GameCanvas.isPointerClick && (Main.isPC ? GameCanvas.isPointerJustRelease : isTapGesture)
+        && GameCanvas.isPointer(x + width - closeBtnW, y, closeBtnW, closeBtnH)
+        && GameCanvas.pxFirst >= x + width - closeBtnW - 4 && GameCanvas.pxFirst <= x + width + 4
+        && GameCanvas.pyFirst >= y - 4 && GameCanvas.pyFirst <= y + closeBtnH + 4)
     {
         Close();
         GameCanvas.resetBg();
@@ -240,7 +264,10 @@ public void Update() {
         {
             items[i].Update();
         }
-        if (GameCanvas.isPointerDown && GameCanvas.isPointerClick && GameCanvas.isPointerJustRelease && GameCanvas.pointerMoved)
+        bool itemTapTriggered = Main.isPC
+            ? (GameCanvas.isPointerDown && GameCanvas.isPointerClick && GameCanvas.isPointerJustRelease && GameCanvas.pointerMoved)
+            : (GameCanvas.isPointerClick && isTapGesture);
+        if (itemTapTriggered)
         {
             for (int i = 0; i < items.Count; i++)
             {

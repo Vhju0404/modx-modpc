@@ -836,6 +836,11 @@ public void actRegisterLeft() {
             {
                 switchToMe();
             }
+            if (!Main.isPC)
+            {
+                if (tfUser != null) tfUser.setFocus(false);
+                if (tfPass != null) tfPass.setFocus(false);
+            }
             GameCanvas.timeBreakLoading = mSystem.CurrentTimeMillis() + 30000;
             return;
         }

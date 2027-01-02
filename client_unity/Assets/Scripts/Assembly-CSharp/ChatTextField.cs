@@ -51,6 +51,39 @@ public void initChatTextField() {
     tfChat.setPasswordTest();
     if (!Main.isPC)
     {
+        if (right != null)
+        {
+            right.caption = string.IsNullOrEmpty(tfChat.text) ? mResources.CLOSE : mResources.DELETE;
+        }
+        if (tfChat.justCompletedMobileDone)
+        {
+            tfChat.justCompletedMobileDone = false;
+            if (!string.IsNullOrEmpty(tfChat.text) && left != null)
+            {
+                left.setType();
+            }
+            else
+            {
+                update();
+            }
+            return;
+        }
+        if (tfChat.justCanceledMobile)
+        {
+            tfChat.justCanceledMobile = false;
+        }
+        if (left != null && mScreen.ContainsButton(left))
+        {
+            left.setType();
+            GameCanvas.resetBg();
+            return;
+        }
+        if (right != null && mScreen.ContainsButton(right))
+        {
+            right.setType();
+            GameCanvas.resetBg();
+            return;
+        }
         return;
     }
     bool[] arr = GameCanvas.boolArray_hfq;
@@ -200,9 +233,17 @@ public void updateKey() {
     h = tfChat.height + 0x1A;
     x = GameCanvas.w / 2 - w / 2;
     y = tfChat.y - 0x12;
-    if (Main.isPC && 0x140 < w)
+    if (0x140 < w)
     {
         w = 0x140;
+    }
+    if (!Main.isPC)
+    {
+        int maxMobileW = Math.Max(180, Math.Min(320, GameCanvas.w - 16));
+        if (w > maxMobileW) w = maxMobileW;
+        tfChat.width = Math.Max(120, w - 0x14);
+        x = GameCanvas.w / 2 - w / 2;
+        tfChat.x = x + 10;
     }
     left.x = x;
     right.x = x - 0x44 + w;
@@ -248,21 +289,14 @@ public void Paint(mGraphics a) {
     if (isShow)
     {
         PopUp.paintPopUp(a, x, y - KC, w, h, -1, true);
-        if (Main.isPC)
-        {
-            mFont font = mFont.tahoma_7b_green2;
-            string text = string.Concat(strChat, to);
-            
-            int x_arg = tfChat.x;
-            int y_arg = tfChat.y;
-            int dy = GameCanvas.isTouch ? 0x11 : 0xC;
-            
-            font.drawString(a, text, x_arg, y_arg - dy, 0);
-            DrawUtil panel = GameCanvas.paintz;
-            
-            panel.DrawPanel(a, left, center, right);
-        }
-        
+        mFont font = mFont.tahoma_7b_green2;
+        string text = string.Concat(strChat, to);
+        int x_arg = tfChat.x;
+        int y_arg = tfChat.y;
+        int dy = GameCanvas.isTouch ? 0x11 : 0xC;
+        font.drawString(a, text, x_arg, y_arg - dy, 0);
+        DrawUtil panel = GameCanvas.paintz;
+        panel.DrawPanel(a, left, Main.isPC ? center : null, right);
         tfChat.DrawIcon(a);
     }
 }

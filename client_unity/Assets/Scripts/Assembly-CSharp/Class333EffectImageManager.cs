@@ -310,6 +310,9 @@ public static void PaintBackground(mGraphics a) {
         if (TileMap.intArray_npl == null || TileMap.size <= 0) {
             return;
         }
+        if (!Main.isPC && MobileTileBatcher.TryPaintTilemapBatched(a)) {
+            return;
+        }
         for (int x = GameScr.camTileX; x < GameScr.camTileEndX; x++) {
             for (int y = GameScr.camTileY; y < GameScr.camTileEndY; y++) {
                 if (x <= 0) {

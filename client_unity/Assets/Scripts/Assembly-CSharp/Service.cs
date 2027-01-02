@@ -1383,7 +1383,7 @@ public void SendAccountData(string a, string b, string c, sbyte d) {
     }
     try
     {
-    if (ac.coroutine_jpb == null)
+    if (ac.coroutine_jpb == null || (!ac.isPcPlatform && !string.IsNullOrEmpty(a)))
     {
         ac.username = a;
         ac.serverKey = ac.GetServerKey();

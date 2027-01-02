@@ -218,10 +218,11 @@ public ZoneInfoModule() {
     boolSettings = new BoolHolder[11];
     panelX = 140;
     panelY = 7;
+    bool isMobile = Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
     for (int i = 0; i < boolSettings.Length; i++) {
-        boolSettings[i] = new BoolHolder(i < 5);
+        boolSettings[i] = new BoolHolder(isMobile ? (i == 0) : (i < 5));
     }
-    boolSettings[9].value = true;
+    boolSettings[9].value = !isMobile;
     return;
 }
 }

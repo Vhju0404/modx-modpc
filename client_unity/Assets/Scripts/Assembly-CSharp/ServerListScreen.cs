@@ -708,7 +708,7 @@ public void Login_New() {
 public static void SetConnected(int a, bool b) {
     ServerListScreen.ipSelect = a;
     AutoController autoController = AutoController.instance;
-    if (autoController != null && 0 < autoController.selectedServer)
+    if (autoController != null && autoController.isPcPlatform && 0 < autoController.selectedServer)
         {
             if (autoController.coroutine_jpb != null)
             {

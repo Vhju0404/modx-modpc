@@ -88,8 +88,6 @@ public void Start() {
         LoadSettings(data);
         return;
     }
-    if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer)
-    {
     try {
     try {
             excludedCharIds.Clear();
@@ -123,13 +121,13 @@ public void Start() {
         hpBelowInput.SetText(string.Join(",", excludedClanIds));
         AutoSettingsPersistHelper.LoadAttackCharGlobalFlagsOnly(this);
     } catch { }
-        return;
-    }
-    sbyte[] data2 = StorageUtil.ReadSBytes(globalStorageKey);
-    if (data2 != null)
+    if (excludedCharIds.Count == 0 && excludedClanIds.Count == 0)
     {
-        LoadSettings(data2);
-        UpdTouch_NewUI();
+        sbyte[] data2 = StorageUtil.ReadSBytes(globalStorageKey);
+        if (data2 != null)
+        {
+            LoadSettings(data2);
+        }
     }
 }
 
@@ -292,44 +290,33 @@ public void perform(int a, object b) {
         case 8:
             try {
                 AutoSettingsPersistHelper.CommitAttackCharInputs(this);
-                if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer)
-                {
-                    CrossProcessFileIo.WriteTextAtomic("Data\\char_id_exclusion.ini", string.Join(",", excludedCharIds));
-                    CrossProcessFileIo.WriteTextAtomic("Data\\clan_id_exclusion.ini", string.Join(",", excludedClanIds));
-                }
+                CrossProcessFileIo.WriteTextAtomic("Data\\char_id_exclusion.ini", string.Join(",", excludedCharIds));
+                CrossProcessFileIo.WriteTextAtomic("Data\\clan_id_exclusion.ini", string.Join(",", excludedClanIds));
                 StorageUtil.WriteSBytes(globalStorageKey, SerializeSettings());
                 return;
             } catch { }
             break;
         case 9:
             StorageUtil.SaveText(BuildListText());
-            if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer)
-            {
-                try {
+            try {
                 excludedCharIds.Clear();
                 string text = CrossProcessFileIo.ReadTextSafe("Data\\char_id_exclusion.ini") ?? string.Empty;
                 foreach (string p in text.Split(',')) { int v; if (int.TryParse(p.Trim(), out v)) excludedCharIds.Add(v); }
-                } catch { excludedCharIds.Clear(); }
-                try {
+            } catch { excludedCharIds.Clear(); }
+            try {
                 excludedClanIds.Clear();
                 string text2 = CrossProcessFileIo.ReadTextSafe("Data\\clan_id_exclusion.ini") ?? string.Empty;
                 foreach (string p in text2.Split(',')) { int v; if (int.TryParse(p.Trim(), out v)) excludedClanIds.Add(v); }
-                } catch { excludedClanIds.Clear(); }
-                clanListInput.SetText(string.Join(",", excludedCharIds));
-                hpBelowInput.SetText(string.Join(",", excludedClanIds));
-                AutoSettingsPersistHelper.LoadAttackCharGlobalFlagsOnly(this);
-                UpdTouch_NewUI();
-                return;
-            }
+            } catch { excludedClanIds.Clear(); }
+            clanListInput.SetText(string.Join(",", excludedCharIds));
+            hpBelowInput.SetText(string.Join(",", excludedClanIds));
+            AutoSettingsPersistHelper.LoadAttackCharGlobalFlagsOnly(this);
+            if (excludedCharIds.Count == 0 && excludedClanIds.Count == 0)
             {
                 sbyte[] data = StorageUtil.ReadSBytes(globalStorageKey);
-                if (data == null)
-                {
-                    return;
-                }
-                LoadSettings(data);
-                UpdTouch_NewUI();
+                if (data != null) LoadSettings(data);
             }
+            UpdTouch_NewUI();
             return;
         case 10:
         {

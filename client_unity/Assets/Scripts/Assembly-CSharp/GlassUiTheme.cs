@@ -32,7 +32,7 @@ public static class GlassUiTheme
     private const string KeyGlassUi = "modx_ui_glass_ui";
     private const string KeyBagHorizontal = "modx_ui_bag_horizontal";
     private const string KeyThemeId = "modx_ui_theme_id";
-    private const string KeyMobileHotkeys = "modx_ui_mobile_hotkeys";
+    private const string KeyMobileHotkeys = "modx_ui_mobile_hotkeys_v2";
 
     public const int ThemeCount = 4;
 
@@ -141,6 +141,9 @@ public static class GlassUiTheme
 
     private static GUIStyle s_titleStyle;
     private static GUIStyle s_labelStyle;
+    private static readonly GUIContent s_labelContent = new GUIContent();
+    private static Texture2D s_mobileRoundFillTex;
+    private static GUIStyle s_mobileRoundFillStyle;
 
     public static UiPalette Current { get { EnsureLoaded(); return s_palettes[s_themeId]; } }
     public static bool IsLightTheme { get { return Current.IsLight; } }
@@ -198,7 +201,7 @@ public static class GlassUiTheme
         EnsureLoaded();
         GetBlurMaterial();
         Font f = GetUiFont();
-        if (f != null)
+        if (f != null && f.dynamic)
         {
             const string glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789·-:/()[]%ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊịỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ";
             try { f.RequestCharactersInTexture(glyphs, 14, FontStyle.Bold); } catch { }
@@ -254,14 +257,22 @@ public static class GlassUiTheme
                     ? new string[] { "Segoe UI Semibold", "Segoe UI", "Arial", "Tahoma" }
                     : new string[] { "Roboto-Medium", "Roboto", "Noto Sans", "Droid Sans", "sans-serif", "Helvetica Neue", "Arial" };
                 s_uiFont = Font.CreateDynamicFontFromOSFont(fontNames, 16);
+                if (s_uiFont == null || !s_uiFont.dynamic)
+                {
+                    string[] osFonts = Font.GetOSInstalledFontNames();
+                    if (osFonts != null && osFonts.Length > 0)
+                    {
+                        s_uiFont = Font.CreateDynamicFontFromOSFont(osFonts, 16);
+                    }
+                }
             }
             catch { s_uiFont = null; }
-            if (s_uiFont == null && mFont.tahoma_7b_white != null) s_uiFont = mFont.tahoma_7b_white.myFont;
             if (s_uiFont == null)
             {
                 try { s_uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
                 catch { s_uiFont = null; }
             }
+            if (s_uiFont == null && mFont.tahoma_7b_white != null) s_uiFont = mFont.tahoma_7b_white.myFont;
         }
         return s_uiFont;
     }
@@ -270,10 +281,13 @@ public static class GlassUiTheme
     {
         if (s_titleStyle == null)
         {
-            s_titleStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+            s_titleStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
         }
-        s_titleStyle.font = GetUiFont();
-        s_titleStyle.fontSize = Mathf.Clamp(fontSize, 10, Main.isPC ? 26 : 48);
+        Font f = GetUiFont();
+        s_titleStyle.font = f;
+        bool isDyn = f != null && f.dynamic;
+        s_titleStyle.fontStyle = isDyn ? FontStyle.Bold : FontStyle.Normal;
+        s_titleStyle.fontSize = isDyn ? Mathf.Clamp(fontSize, 10, Main.isPC ? 26 : 48) : 0;
         s_titleStyle.normal.textColor = Color.white;
         return s_titleStyle;
     }
@@ -282,17 +296,77 @@ public static class GlassUiTheme
     {
         if (s_labelStyle == null)
         {
-            s_labelStyle = new GUIStyle { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = true, clipping = TextClipping.Clip };
+            s_labelStyle = new GUIStyle { alignment = TextAnchor.MiddleCenter, wordWrap = true, clipping = TextClipping.Clip };
         }
-        s_labelStyle.font = GetUiFont();
-        s_labelStyle.fontSize = Mathf.Clamp(fontSize, 8, Main.isPC ? 20 : 34);
+        Font f = GetUiFont();
+        s_labelStyle.font = f;
+        bool isDyn = f != null && f.dynamic;
+        s_labelStyle.fontStyle = isDyn ? FontStyle.Bold : FontStyle.Normal;
+        s_labelStyle.fontSize = isDyn ? Mathf.Clamp(fontSize, 8, Main.isPC ? 20 : 34) : 0;
         s_labelStyle.normal.textColor = Current.TextPrimary;
         return s_labelStyle;
+    }
+
+    private static GUIStyle GetMobileRoundFillStyle()
+    {
+        if (s_mobileRoundFillStyle != null) return s_mobileRoundFillStyle;
+        const int sz = 32;
+        const float r = 8f;
+        Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        Color32[] px = new Color32[sz * sz];
+        float half = sz * 0.5f;
+        float bx = half - r;
+        float by = half - r;
+        for (int y = 0; y < sz; y++)
+        {
+            float dy = Mathf.Abs((y + 0.5f) - half) - by;
+            int row = y * sz;
+            for (int x = 0; x < sz; x++)
+            {
+                float dx = Mathf.Abs((x + 0.5f) - half) - bx;
+                float ox = dx > 0f ? dx : 0f;
+                float oy = dy > 0f ? dy : 0f;
+                float dist = Mathf.Sqrt(ox * ox + oy * oy) + Mathf.Min(Mathf.Max(dx, dy), 0f) - r;
+                float a = Mathf.Clamp01(0.5f - dist);
+                px[row + x] = new Color32(255, 255, 255, (byte)(a * 255f + 0.5f));
+            }
+        }
+        tex.SetPixels32(px);
+        tex.Apply(false, true);
+        s_mobileRoundFillTex = tex;
+        s_mobileRoundFillStyle = new GUIStyle
+        {
+            border = new RectOffset(10, 10, 10, 10),
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
+        s_mobileRoundFillStyle.normal.background = s_mobileRoundFillTex;
+        return s_mobileRoundFillStyle;
     }
 
     public static void DrawRoundedFill(Rect rect, Color color, float radius)
     {
         if (rect.width <= 0.5f || rect.height <= 0.5f) return;
+        if (!Main.isPC)
+        {
+            Color prev = GUI.color;
+            GUI.color = color;
+            if (radius <= 0.5f || rect.width < 12f || rect.height < 12f)
+            {
+                GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill);
+            }
+            else if (Event.current != null && Event.current.type == EventType.Repaint)
+            {
+                GetMobileRoundFillStyle().Draw(rect, GUIContent.none, false, false, false, false);
+            }
+            GUI.color = prev;
+            return;
+        }
         float r = Mathf.Clamp(radius, 0f, Mathf.Min(rect.width, rect.height) * 0.5f);
         GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, Vector4.zero, new Vector4(r, r, r, r));
     }
@@ -311,7 +385,8 @@ public static class GlassUiTheme
         UiPalette p = Current;
         if (GlassUi)
         {
-            Material mat = GetBlurMaterial();
+            // GrabPass 17-tap blur cực nặng trên GPU Mali/Adreno điện thoại -> chỉ dùng trên PC
+            Material mat = Main.isPC ? GetBlurMaterial() : null;
             if (mat != null && Event.current != null && Event.current.type == EventType.Repaint)
             {
                 Color tint = new Color(p.OuterFill.r, p.OuterFill.g, p.OuterFill.b, p.IsLight ? 0.72f : 0.60f);
@@ -349,7 +424,10 @@ public static class GlassUiTheme
             border = hovered ? (p.IsLight ? p.ActiveBorder : new Color(0.88f, 0.96f, 1f, 0.65f)) : (activeTint ? p.ActiveBorder : p.CardBorder);
         }
         DrawRoundedFill(rect, fill, radius);
-        DrawRoundedBorder(rect, border, 1f, radius);
+        if (Main.isPC || activeTint)
+        {
+            DrawRoundedBorder(rect, border, 1f, radius);
+        }
     }
 
     public static void DrawToggleSwitch(Rect rect, float anim01)
@@ -361,7 +439,10 @@ public static class GlassUiTheme
         Color track = Color.Lerp(trackOff, p.Accent, t);
 
         DrawRoundedFill(rect, track, radius);
-        DrawRoundedBorder(rect, new Color(1f, 1f, 1f, p.IsLight ? 0.45f : Mathf.Lerp(0.32f, 0.52f, t)), 0.9f, radius);
+        if (Main.isPC)
+        {
+            DrawRoundedBorder(rect, new Color(1f, 1f, 1f, p.IsLight ? 0.45f : Mathf.Lerp(0.32f, 0.52f, t)), 0.9f, radius);
+        }
 
         float pad = Mathf.Max(1.8f, rect.height * 0.13f);
         float knobSize = Mathf.Max(4f, rect.height - pad * 2f);
@@ -372,14 +453,15 @@ public static class GlassUiTheme
     public static void DrawShadowedLabel(Rect rect, string text, GUIStyle style, bool forceShadow)
     {
         if (string.IsNullOrEmpty(text)) return;
-        if (forceShadow || !Current.IsLight)
+        s_labelContent.text = text;
+        if (forceShadow || (Main.isPC && !Current.IsLight))
         {
             Color prev = style.normal.textColor;
             style.normal.textColor = new Color(0f, 0f, 0f, 0.42f);
-            GUI.Label(new Rect(rect.x, rect.y + 1f, rect.width, rect.height), text, style);
+            GUI.Label(new Rect(rect.x, rect.y + 1f, rect.width, rect.height), s_labelContent, style);
             style.normal.textColor = prev;
         }
-        GUI.Label(rect, text, style);
+        GUI.Label(rect, s_labelContent, style);
     }
 
     public static Color RemapGlassFontColor(sbyte fontId, Color fallback)

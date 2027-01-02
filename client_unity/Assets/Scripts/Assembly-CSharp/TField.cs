@@ -50,6 +50,9 @@ protected float lastClickTime;
 protected int clickStreak;
 protected int lastClickCharIdx = -1;
 protected int lastActiveFrame = -1000;
+public bool justCompletedMobileDone;
+public bool justCanceledMobile;
+protected string mobileEditStartText = string.Empty;
 
 // Methods
 
@@ -194,6 +197,10 @@ public virtual void clear() {
             return;
         }
     }
+    if (!Main.isPC && (Math.Abs(GameCanvas.px - GameCanvas.pxFirst) > 14 || Math.Abs(GameCanvas.py - GameCanvas.pyFirst) > 14))
+    {
+        return;
+    }
     if (GameCanvas.isPointer(x - 0x14 + width, y, 0x28, height))
     {
         setDau();
@@ -289,6 +296,8 @@ public virtual void setDau() {
     doChangeToTextBox();
 }
 
+protected virtual void OnMobileKeyboardDone() { }
+
 // RVA: 0x347620 Offset: 0x346220 VA: 0x10347620
 public void setFocus(bool a) {
     isFocused = a;
@@ -324,6 +333,9 @@ public void setFocus(bool a) {
         {
             keyboardType = TouchScreenKeyboardType.ASCIICapable;
         }
+        justCompletedMobileDone = false;
+        justCanceledMobile = false;
+        mobileEditStartText = TField.instance.text ?? string.Empty;
         keyboard = TouchScreenKeyboard.Open(TField.instance.text, keyboardType, false, false, secure, false, TField.instance.hintText);
     }
 
@@ -493,6 +505,22 @@ public void setPasswordTest() {
                 if (TField.instance == this)
                 {
                     TField.instance = null;
+                }
+                if (st == TouchScreenKeyboard.Status.Done)
+                {
+                    justCompletedMobileDone = true;
+                    OnMobileKeyboardDone();
+                }
+                else if (st == TouchScreenKeyboard.Status.LostFocus)
+                {
+                    if (!string.Equals(text ?? string.Empty, mobileEditStartText ?? string.Empty, StringComparison.Ordinal))
+                    {
+                        OnMobileKeyboardDone();
+                    }
+                }
+                else if (st == TouchScreenKeyboard.Status.Canceled)
+                {
+                    justCanceledMobile = true;
                 }
             }
         }

@@ -109,7 +109,7 @@ public float GetBlue() {
 
 // RVA: 0x3EF210 Offset: 0x3EDE10 VA: 0x103EF210
 public float GetValue() {
-    if (Main.isResBase) {
+    if (Main.isResBase || !Main.isPC) {
         return 0f;
     }
     switch (selectedColor) {
@@ -257,7 +257,8 @@ public float GetChannel(int a) {
 
 // RVA: 0x3EDF80 Offset: 0x3ECB80 VA: 0x103EDF80
 public GraphicsSettingsModule() {
-    selectedColor = 5;
+    bool isMobile = Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
+    selectedColor = isMobile ? 0 : 5;
     colorValuesA = new FloatHolder[30];
     colorValuesB = new FloatHolder[8];
     for (int i = 0; i < colorValuesA.Length; i++) {

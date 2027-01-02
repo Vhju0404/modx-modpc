@@ -87,6 +87,8 @@ public static Color[] colorTable2; // 0xF0
 public sbyte id; // 0x28
 private int fstyle; // 0x2C
 private GUIStyle guiStyle; // 0x30
+private static readonly GUIContent s_measureContent = new GUIContent();
+private static readonly GUIContent s_drawContent = new GUIContent();
 
 // Methods
 
@@ -182,14 +184,21 @@ public void DrawTextAligned(mGraphics a, string b, int c, int d, int e, sbyte f)
         color1.r = color.r;
         color1.g = color.g;
         color1.b = color.b;
-        DrawTextBottom(a, b, c, d, e);
-        DrawTextBottom(a, b, c - 2, d, e);
-        DrawTextBottom(a, b, c - 1, d - 1, e);
-        DrawTextBottom(a, b, c - 1, d + 1, e);
-        DrawTextBottom(a, b, c, d + 1, e);
-        DrawTextBottom(a, b, c, d - 1, e);
-        DrawTextBottom(a, b, c - 2, d - 1, e);
-        DrawTextBottom(a, b, c - 2, d + 1, e);
+        if (Main.isPC)
+        {
+            DrawTextBottom(a, b, c, d, e);
+            DrawTextBottom(a, b, c - 2, d, e);
+            DrawTextBottom(a, b, c - 1, d - 1, e);
+            DrawTextBottom(a, b, c - 1, d + 1, e);
+            DrawTextBottom(a, b, c, d + 1, e);
+            DrawTextBottom(a, b, c, d - 1, e);
+            DrawTextBottom(a, b, c - 2, d - 1, e);
+            DrawTextBottom(a, b, c - 2, d + 1, e);
+        }
+        else
+        {
+            DrawTextBottom(a, b, c, d + 1, e);
+        }
         SetFontSize(id);
     }
     DrawTextBottom(a, b, c - 1, d - fstyle, e);
@@ -205,6 +214,11 @@ public void SetAlign(sbyte a) {
 
 // RVA: 0x1F5F70 Offset: 0x1F4B70 VA: 0x101F5F70
 public void DrawTextWithStyle(mGraphics a, string b, int c, int d, int e, mFont f) {
+  if (!Main.isPC) {
+    DrawTextAligned(a, b, c + 1, d + 1, e, f != null ? f.id : (sbyte)0);
+    DrawTextAligned(a, b, c, d, e, (sbyte)0);
+    return;
+  }
   DrawTextAligned(a, b, c + -1, d + -1, e, (sbyte)(0));
   DrawTextAligned(a, b, c + -1, d + 1, e, (sbyte)(0));
   DrawTextAligned(a, b, c + 1, d + -1, e, (sbyte)(0));
@@ -389,6 +403,11 @@ public MyVector CreateTextImage(string a, int b) {
 
 // RVA: 0x1F5F70 Offset: 0x1F4B70 VA: 0x101F5F70
 public void DrawStyledText(mGraphics a, string b, int c, int d, int e, mFont f) {
+  if (!Main.isPC) {
+    DrawTextAligned(a, b, c + 1, d + 1, e, f != null ? f.id : (sbyte)0);
+    DrawTextAligned(a, b, c, d, e, (sbyte)0);
+    return;
+  }
   DrawTextAligned(a, b, c + -1, d + -1, e, (sbyte)(0));
   DrawTextAligned(a, b, c + -1, d + 1, e, (sbyte)(0));
   DrawTextAligned(a, b, c + 1, d + -1, e, (sbyte)(0));
@@ -403,7 +422,7 @@ public void DrawStyledText(mGraphics a, string b, int c, int d, int e, mFont f) 
 
 // RVA: 0x1F6800 Offset: 0x1F5400 VA: 0x101F6800
 public void DrawTextBottom(mGraphics a, string b, int c, int d, int e) {
-    if (a == null || b == null) return;
+    if (a == null || string.IsNullOrEmpty(b)) return;
     int drawY = d + space;
     guiStyle.font = myFont;
     float x = 0f;
@@ -437,14 +456,14 @@ public void DrawTextBottom(mGraphics a, string b, int c, int d, int e) {
             labelX = labelX + a.translateX;
             labelY = labelY + a.translateY;
         }
-        float groupX;
-        float groupY;
-        if (!a.isClip)
+        if (labelY > Screen.height + 24 || labelY < -110)
         {
-            groupX = 0f;
-            groupY = 0f;
+            return;
         }
-        else
+        float groupX = 0f;
+        float groupY = 0f;
+        bool needClip = a.isClip;
+        if (needClip)
         {
             groupX = (float)a.clipX;
             groupY = (float)a.clipY;
@@ -453,10 +472,22 @@ public void DrawTextBottom(mGraphics a, string b, int c, int d, int e) {
                 groupX = (float)(a.clipX + a.clipTX);
                 groupY = (float)(a.clipY + a.clipTY);
             }
-            GUI.BeginGroup(new Rect(groupX, groupY, (float)a.clipW, (float)a.clipH));
+            // Khi clip phủ kín toàn màn hình (setClip(0, 0, w, h) / setClip(0, -200, w, h+200)),
+            // bỏ BeginGroup/EndGroup để tránh đẩy/xả IMGUI clip stack hàng trăm lần mỗi frame.
+            if (groupX <= 0f && groupY <= 0f && groupX + a.clipW >= Screen.width && groupY + a.clipH >= Screen.height)
+            {
+                needClip = false;
+                groupX = 0f;
+                groupY = 0f;
+            }
+            else
+            {
+                GUI.BeginGroup(new Rect(groupX, groupY, (float)a.clipW, (float)a.clipH));
+            }
         }
-        GUI.Label(new Rect((float)(labelX - (int)groupX), (float)(labelY - (int)groupY), ScreenScaler.scaleX_mun, 100f), b, guiStyle);
-        if (a.isClip)
+        s_drawContent.text = b;
+        GUI.Label(new Rect((float)(labelX - (int)groupX), (float)(labelY - (int)groupY), ScreenScaler.scaleX_mun, 100f), s_drawContent, guiStyle);
+        if (needClip)
         {
             GUI.EndGroup();
         }
@@ -487,11 +518,11 @@ static mFont() { }
 
 // RVA: 0x1F63A0 Offset: 0x1F4FA0 VA: 0x101F63A0
 public int GetTextWidthTrimmed(string a) {
-    if (a == null) return 0;
+    if (string.IsNullOrEmpty(a)) return 0;
     try {
         guiStyle.font = myFont;
-        GUIContent content = new GUIContent(a);
-        float width = guiStyle.CalcSize(content).x;
+        s_measureContent.text = a;
+        float width = guiStyle.CalcSize(s_measureContent).x;
         int z = mGraphics.zoomLevel;
         return z > 0 ? (int)width / z : (int)width;
     }

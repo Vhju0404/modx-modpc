@@ -122,11 +122,6 @@ public class AutoCaptchaModule : ModuleBase, ICommandHandler
     {
         try
         {
-            AutoController controller = (AutoController)(object)AutoController.instance;
-            if (controller != null && controller.isPcPlatform == false)
-            {
-                return;
-            }
             string rawUrl = CrossProcessFileIo.ReadTextSafe(UrlIniPath);
             if (rawUrl != null)
             {
@@ -221,16 +216,10 @@ public class AutoCaptchaModule : ModuleBase, ICommandHandler
 
     public void perform(int a, object b)
     {
-        AutoController controller = (AutoController)(object)AutoController.instance;
-        bool isPc = controller == null || controller.isPcPlatform;
-
         if (a == 1)
         {
             StorageUtil.WriteSBytes(AutoCaptchaModule.settingsKey, SerializeSettings());
-            if (isPc)
-            {
-                CrossProcessFileIo.WriteTextAtomic(AutoIniPath, flagAutoSolve.value ? "1" : "0");
-            }
+            CrossProcessFileIo.WriteTextAtomic(AutoIniPath, flagAutoSolve.value ? "1" : "0");
             LoadKey();
         }
         else if (a == 2)
@@ -240,10 +229,7 @@ public class AutoCaptchaModule : ModuleBase, ICommandHandler
             button.setFocused(false);
             captchaApiKey = (button.text ?? string.Empty).Trim();
             StorageUtil.WriteSBytes(AutoCaptchaModule.settingsKey, SerializeSettings());
-            if (isPc)
-            {
-                CrossProcessFileIo.WriteTextAtomic(KeyIniPath, captchaApiKey);
-            }
+            CrossProcessFileIo.WriteTextAtomic(KeyIniPath, captchaApiKey);
             NotifyGame("Đã lưu API Key Captcha!");
         }
         else if (a == 3)
@@ -253,10 +239,7 @@ public class AutoCaptchaModule : ModuleBase, ICommandHandler
             button.setFocused(false);
             captchaEndpointUrl = (button.text ?? string.Empty).Trim();
             StorageUtil.WriteSBytes(AutoCaptchaModule.settingsKey, SerializeSettings());
-            if (isPc)
-            {
-                CrossProcessFileIo.WriteTextAtomic(UrlIniPath, captchaEndpointUrl);
-            }
+            CrossProcessFileIo.WriteTextAtomic(UrlIniPath, captchaEndpointUrl);
             NotifyGame("Đã lưu URL API Captcha!");
         }
     }

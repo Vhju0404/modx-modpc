@@ -617,7 +617,10 @@ public void loadSkillShortcut() {
     {
         if (GameCanvas.isPointer(0, 0, 0x3c, 0x32))
         {
-            if (GameCanvas.isPointerDown && GameCanvas.isPointerClick)
+            bool tapAvatar = Main.isPC
+                ? (GameCanvas.isPointerDown && GameCanvas.isPointerClick)
+                : (GameCanvas.isPointerClick && Math.Abs(GameCanvas.px - GameCanvas.pxFirst) <= 14 && Math.Abs(GameCanvas.py - GameCanvas.pyFirst) <= 14);
+            if (tapAvatar)
             {
                 AutoController.instance.OpenMenu();
                 Char.GetChar().eProtect = null;
@@ -638,7 +641,10 @@ public void loadSkillShortcut() {
                 mScreen.keyTouch = 0xf;
                 GameCanvas.isPointerJustDown = false;
                 skillTouchLatch = false;
-                if (GameCanvas.isPointerDown && GameCanvas.isPointerClick)
+                bool tapChat = Main.isPC
+                    ? (GameCanvas.isPointerDown && GameCanvas.isPointerClick)
+                    : (GameCanvas.isPointerClick && Math.Abs(GameCanvas.px - GameCanvas.pxFirst) <= 14 && Math.Abs(GameCanvas.py - GameCanvas.pyFirst) <= 14);
+                if (tapChat)
                 {
                     SoundMn.GetInstance().AuraToolOption2();
                     Char.GetChar().eProtect = null;
@@ -975,23 +981,24 @@ public void paintHpMpBarLeft(mGraphics a, bool b, Char c) {
             a.setClip(0, 0, GameCanvas.w, GameCanvas.h);
         }
     }
+    bool krDyn = mFont.kr_kpe != null && mFont.kr_kpe.myFont != null && mFont.kr_kpe.myFont.dynamic;
     switch (mGraphics.zoomLevel)
     {
     case 1:
-        mFont.kr_kpe.drawString(a, "<color=#FFFFFF><size=7>" + NinjaUtil.getDate2(c.cHP) + "</size></color>", 0x73, 6, 2);
-        mFont.kr_kpe.drawString(a, "<color=#FFFF00><size=5>" + NinjaUtil.getDate2(c.cMP) + "</size></color>", 0x73, 0x12, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFFFF><size=7>" + NinjaUtil.getDate2(c.cHP) + "</size></color>") : ("<color=#FFFFFF>" + NinjaUtil.getDate2(c.cHP) + "</color>"), 0x73, 6, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFF00><size=5>" + NinjaUtil.getDate2(c.cMP) + "</size></color>") : ("<color=#FFFF00>" + NinjaUtil.getDate2(c.cMP) + "</color>"), 0x73, 0x12, 2);
         break;
     case 2:
-        mFont.kr_kpe.drawString(a, "<color=#FFFFFF><size=14>" + NinjaUtil.getDate2(c.cHP) + "</size></color>", 0x73, 5, 2);
-        mFont.kr_kpe.drawString(a, "<color=#FFFF00><size=10>" + NinjaUtil.getDate2(c.cMP) + "</size></color>", 0x73, 0x12, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFFFF><size=14>" + NinjaUtil.getDate2(c.cHP) + "</size></color>") : ("<color=#FFFFFF>" + NinjaUtil.getDate2(c.cHP) + "</color>"), 0x73, 5, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFF00><size=10>" + NinjaUtil.getDate2(c.cMP) + "</size></color>") : ("<color=#FFFF00>" + NinjaUtil.getDate2(c.cMP) + "</color>"), 0x73, 0x12, 2);
         break;
     case 3:
-        mFont.kr_kpe.drawString(a, "<color=#FFFFFF><size=21>" + NinjaUtil.getDate2(c.cHP) + "</size></color>", 0x73, 4, 2);
-        mFont.kr_kpe.drawString(a, "<color=#FFFF00><size=15>" + NinjaUtil.getDate2(c.cMP) + "</size></color>", 0x73, 0x11, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFFFF><size=21>" + NinjaUtil.getDate2(c.cHP) + "</size></color>") : ("<color=#FFFFFF>" + NinjaUtil.getDate2(c.cHP) + "</color>"), 0x73, 4, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFF00><size=15>" + NinjaUtil.getDate2(c.cMP) + "</size></color>") : ("<color=#FFFF00>" + NinjaUtil.getDate2(c.cMP) + "</color>"), 0x73, 0x11, 2);
         break;
     case 4:
-        mFont.kr_kpe.drawString(a, "<color=#FFFFFF><size=28>" + NinjaUtil.getDate2(c.cHP) + "</size></color>", 0x73, 5, 2);
-        mFont.kr_kpe.drawString(a, "<color=#FFFF00><size=20>" + NinjaUtil.getDate2(c.cMP) + "</size></color>", 0x73, 0x11, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFFFF><size=28>" + NinjaUtil.getDate2(c.cHP) + "</size></color>") : ("<color=#FFFFFF>" + NinjaUtil.getDate2(c.cHP) + "</color>"), 0x73, 5, 2);
+        mFont.kr_kpe.drawString(a, krDyn ? ("<color=#FFFF00><size=20>" + NinjaUtil.getDate2(c.cMP) + "</size></color>") : ("<color=#FFFF00>" + NinjaUtil.getDate2(c.cMP) + "</color>"), 0x73, 0x11, 2);
         break;
     }
 }

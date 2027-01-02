@@ -65,6 +65,25 @@ public void Reset() {
     if (owner != null) ((AutoController)(object)owner).coroutine_jpb = null;
 }
 
+private static int ResolveTargetServerIndex(AutoController owner)
+{
+    if (owner != null && owner.isPcPlatform && owner.selectedServer > 0)
+    {
+        return owner.selectedServer - 1;
+    }
+    int maxLen = ServerListScreen.serverNames_mwp != null ? ServerListScreen.serverNames_mwp.Length : 0;
+    if (ServerListScreen.ipSelect >= 0 && (maxLen <= 0 || ServerListScreen.ipSelect < maxLen))
+    {
+        return ServerListScreen.ipSelect;
+    }
+    int saved = StorageUtil.ReadInt("svselect");
+    if (saved >= 0 && (maxLen <= 0 || saved < maxLen))
+    {
+        return saved;
+    }
+    return 0;
+}
+
 // RVA: 0x1A5160 Offset: 0x1A3D60 VA: 0x101A5160 Slot: 6
 public bool MoveNext() {
     try {
@@ -95,7 +114,7 @@ public bool MoveNext() {
             goto Case8Body;
         case 3:
             state = -3;
-            StorageUtil.SaveValue("svselect", owner.selectedServer - 1);
+            StorageUtil.SaveValue("svselect", ResolveTargetServerIndex(owner));
             goto SelectLoop;
         case 4:
             state = -3;
@@ -129,14 +148,15 @@ public bool MoveNext() {
         return true;
     }
     Socks5Session sess = Socks5Session.GetInstance();
-    if (ServerListScreen.ipSelect == owner.selectedServer - 1)
+    int targetSv = ResolveTargetServerIndex(owner);
+    if (ServerListScreen.ipSelect == targetSv)
     {
         if (sess != null && sess.IsConnected())
         {
             goto Case5Body;
         }
     }
-    ServerListScreen.ipSelect = owner.selectedServer - 1;
+    ServerListScreen.ipSelect = targetSv;
     if (GameCanvas.serverScr != null)
     {
         GameCanvas.serverScr.switchToMe();

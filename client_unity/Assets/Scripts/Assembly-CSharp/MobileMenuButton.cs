@@ -8,13 +8,13 @@ public class MobileMenuButton
 {
     public static readonly MobileMenuButton instance = new MobileMenuButton();
 
-    private const string KeyPosX = "modx_menu_x_pct2";
-    private const string KeyPosY = "modx_menu_y_pct2";
+    private const string KeyPosX = "modx_menu_x_pct4";
+    private const string KeyPosY = "modx_menu_y_pct4";
 
     private bool m_loadedPos;
-    // Mặc định đặt chính giữa phía trên màn hình (vùng trời trống, không đè khung HP hay Map/Khu)
-    private float m_normX = 0.50f;
-    private float m_normY = 0.018f;
+    // Mặc định đặt gọn ở khoảng trời trống giữa thanh HP/KI và logo MOD X (không đè logo hay thông báo server góc phải)
+    private float m_normX = 0.312f;
+    private float m_normY = 0.014f;
     private Rect m_rect;
     private bool m_pressing;
     private bool m_dragging;
@@ -59,8 +59,8 @@ public class MobileMenuButton
         EnsureLoaded();
         float sw = Mathf.Max(320f, Screen.width);
         float sh = Mathf.Max(220f, Screen.height);
-        float h = Mathf.Clamp(Mathf.Round(sh * 0.072f), 46f, 84f);
-        float w = Mathf.Clamp(Mathf.Round(h * 2.45f), 116f, 212f);
+        float h = Mathf.Clamp(Mathf.Round(sh * 0.062f), 40f, 68f);
+        float w = Mathf.Clamp(Mathf.Round(h * 2.15f), 96f, 156f);
         float padX = Mathf.Max(14f, sw * 0.018f);
         float padY = Mathf.Max(10f, sh * 0.016f);
         float maxX = Mathf.Max(padX, sw - w - padX);
@@ -232,8 +232,11 @@ public class MobileMenuButton
                     clipping = TextClipping.Overflow
                 };
             }
-            m_labelStyle.font = GlassUiTheme.GetUiFont();
-            m_labelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(m_rect.height * 0.42f), 16, 38);
+            Font f = GlassUiTheme.GetUiFont();
+            m_labelStyle.font = f;
+            bool isDyn = f != null && f.dynamic;
+            m_labelStyle.fontStyle = isDyn ? FontStyle.Bold : FontStyle.Normal;
+            m_labelStyle.fontSize = isDyn ? Mathf.Clamp(Mathf.RoundToInt(m_rect.height * 0.42f), 16, 38) : 0;
             m_labelStyle.normal.textColor = Color.white;
             GlassUiTheme.DrawShadowedLabel(m_rect, menuOpen ? "ĐÓNG X" : "MENU X", m_labelStyle, true);
         }

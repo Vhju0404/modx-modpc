@@ -18,8 +18,8 @@ public static class BuildModX
     private const string ProductName = "ModX_Game";
     private const string AndroidProductName = "MOD X NRO";
     private const string AndroidAppId = "com.modx.hteam.game";
-    private const string BundleVersion = "2.0.3";
-    private const int AndroidVersionCode = 203;
+    private const string BundleVersion = "2.0.5";
+    private const int AndroidVersionCode = 207;
     private const string DefaultScenePath = "Assets/NROL.unity";
 
     [MenuItem("MOD X - H TEAM/Build Windows Mono (ModX_Game.exe)")]
@@ -86,6 +86,12 @@ public static class BuildModX
             PlayerSettings.SetApiCompatibilityLevel(BuildTargetGroup.Android, ApiCompatibilityLevel.NET_Standard_2_0);
             PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android, ManagedStrippingLevel.Minimal);
             PlayerSettings.stripEngineCode = false;
+            PlayerSettings.gcIncremental = true;
+            if (!useMono)
+            {
+                PlayerSettings.SetIl2CppCompilerConfiguration(BuildTargetGroup.Android, Il2CppCompilerConfiguration.Master);
+                PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSpeed);
+            }
 
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
@@ -100,6 +106,8 @@ public static class BuildModX
             PlayerSettings.Android.renderOutsideSafeArea = true;
             PlayerSettings.Android.maxAspectRatio = 2.4f;
             PlayerSettings.Android.optimizedFramePacing = false;
+            PlayerSettings.Android.blitType = AndroidBlitType.Auto;
+            PlayerSettings.SetMobileMTRendering(BuildTargetGroup.Android, true);
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3, GraphicsDeviceType.OpenGLES2 });

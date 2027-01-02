@@ -3254,6 +3254,10 @@ public void LoadEncodedConfig() {
     bh_jon.updateKey();
     isKeyVerified = true;
     throttleUpdates = false;
+    if (!isPcPlatform)
+    {
+        MobileProxySettingsModule.instance.LoadSavedOnStartup();
+    }
     // PC-only startup: ensure local Data directories exist, keep Data\version synced without quitting,
     // and optionally decode launcher CLI arguments (argv[10..12]). Works identically on standalone 0-arg launch.
     if (isPcPlatform)
@@ -3383,6 +3387,7 @@ public AutoController() {
     isPcPlatform = Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.IPhonePlayer;
     if (!isPcPlatform)
     {
+        selectedServer = 0;
         toolName = "MODX_IOS";
         if (Application.platform == RuntimePlatform.Android)
         {
@@ -4073,6 +4078,10 @@ public MyVector BuildAutoMenu() {
     vec.Add(new Command(string.Concat("Hành Trang\n", GlassUiTheme.BagHorizontal ? "[Ngang]" : "[Dọc]"), this, 21, null));
     vec.Add(new Command(string.Concat("Menu Gọn\n", GlassUiTheme.CompactMenu ? "[Status: ON]" : "[Status: OFF]"), this, 20, null));
     vec.Add(new Command("Hướng Dẫn\nSử Dụng", this, 4, null));
+    if (!isPcPlatform)
+    {
+        vec.Add(new Command("Cài Đặt\nProxy", this, 1, MobileProxySettingsModule.instance));
+    }
     vec.Add(new Command("Thông Tin\nPhiên Bản", this, 10, null));
     return vec;
 }

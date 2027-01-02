@@ -57,6 +57,7 @@ public Vector2 size; // 0x44
 public Vector2 relativePosition; // 0x4C
 public static Color transParentColor = new Color(1f, 1f, 1f, 0f); // 0x20
 public static Material hueMaterial; // 0x30
+private static float s_lastHueValue = float.NaN;
 private Color clTrans; // 0x54
 
 // Methods
@@ -796,7 +797,10 @@ public void DrawImageHueShifted(Image a_arg, float b_arg, float c, int d, int e,
             Graphics.DrawTexture(rect, a_arg.texture, srcRect, 0, 0, 0, 0);
         }
         else {
-            mGraphics.hueMaterial.SetFloat("_Hue", j);
+            if (mGraphics.s_lastHueValue != j) {
+                mGraphics.s_lastHueValue = j;
+                mGraphics.hueMaterial.SetFloat("_Hue", j);
+            }
             Graphics.DrawTexture(rect, a_arg.texture, srcRect, 0, 0, 0, 0, mGraphics.hueMaterial);
         }
     }
@@ -950,25 +954,34 @@ public void FillRectAlpha(int a_arg, int b_arg, int c, int d, float e) {
 
 // RVA: 0x1F84C0 Offset: 0x1F70C0 VA: 0x101F84C0
 public void DrawString(string a_arg, int b_arg, int c, GUIStyle d) {
+    if (string.IsNullOrEmpty(a_arg)) return;
     int x = mGraphics.zoomLevel * b_arg;
     int y = mGraphics.zoomLevel * (c + 1);
     if (isTranslate) {
         x += translateX;
         y += translateY;
     }
+    if (y > Screen.height + 24 || y < -110) return;
     int gx = 0;
     int gy = 0;
-    if (isClip) {
+    bool needClip = isClip;
+    if (needClip) {
         gx = clipX;
         gy = clipY;
         if (isTranslate) {
             gx += clipTX;
             gy += clipTY;
         }
-        GUI.BeginGroup(new Rect(gx, gy, clipW, clipH));
+        if (gx <= 0 && gy <= 0 && gx + clipW >= Screen.width && gy + clipH >= Screen.height) {
+            needClip = false;
+            gx = 0;
+            gy = 0;
+        } else {
+            GUI.BeginGroup(new Rect(gx, gy, clipW, clipH));
+        }
     }
     GUI.Label(new Rect(x - gx, y - gy, ScreenScaler.scaleX_mun, 100f), a_arg, d);
-    if (isClip) {
+    if (needClip) {
         GUI.EndGroup();
     }
 }
@@ -1115,7 +1128,7 @@ public void DrawImageSimple(Image a_arg, int b_arg, int c, int d) {
 static mGraphics() {
     if (mGraphics.hueMaterial == null) {
         Shader shader = Shader.Find("Custom/HueShift");
-        if (shader != null) {
+        if (shader != null && shader.isSupported) {
             mGraphics.hueMaterial = new Material(shader);
         }
     }

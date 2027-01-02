@@ -21,6 +21,8 @@ public static class TrainFarmOptimizer
     private static long s_lastAttackHp = -1;
     private static long s_lastAttackTimeMs;
     private static int s_sameMobMissCount;
+    private static int s_zeroHitMobStreak;
+    private static long s_nonTdltBackoffUntilMs;
 
     private static int s_hoverLastX;
     private static int s_hoverLastY;
@@ -28,6 +30,52 @@ public static class TrainFarmOptimizer
     private static int s_hoverDir = HoverKeepPx;
     private static long s_lastFastMoveMs;
     private const long FastMoveGateMs = 60L;
+    public const long NonTdltMoveGateMs = 160L;
+    public const int NonTdltMaxHopPx = 96;
+    public const long NonTdltSkillSwitchSettleMs = 120L;
+    public const long NonTdltMoveSettleMs = 45L;
+    public const long NonTdltSameSkillGapMs = 220L;
+    private const int NonTdltZeroHitBreakerThreshold = 3;
+    private const long NonTdltZeroHitBackoffMs = 1500L;
+
+    public static bool ShouldAllowAoEAppend(bool autoCombatOn, int maxFight)
+    {
+        return autoCombatOn && maxFight > 1;
+    }
+
+    public static bool ShouldUseFastPosition(bool autoCombatOn, bool teleportToMobDuringAuto)
+    {
+        return autoCombatOn && teleportToMobDuringAuto;
+    }
+
+    public static long ComputeMinAttackGapMs(bool autoCombatOn, bool willSwitchSkill, long dynamicFloorMs)
+    {
+        if (autoCombatOn) return 90L;
+        if (willSwitchSkill) return Math.Max(TrainSessionTracker.InitialServerFloorMs, dynamicFloorMs);
+        return NonTdltSameSkillGapMs;
+    }
+
+    public static bool IsNonTdltBackingOff(long nowMs)
+    {
+        return s_nonTdltBackoffUntilMs > 0L && nowMs < s_nonTdltBackoffUntilMs;
+    }
+
+    public static bool IsSelectedAttackSkill(Skill sk)
+    {
+        return sk != null && sk.template != null && sk.template.icon_nes != null
+            && sk.template.icon_nes.value && IsAttackSkillForAuto(sk);
+    }
+
+    public static void ResetZeroHitBreakerForTest()
+    {
+        s_mobBlacklist.Clear();
+        s_lastAttackMobId = -1;
+        s_lastAttackHp = -1;
+        s_lastAttackTimeMs = 0L;
+        s_sameMobMissCount = 0;
+        s_zeroHitMobStreak = 0;
+        s_nonTdltBackoffUntilMs = 0L;
+    }
 
     private static void SyncMapContext()
     {
@@ -39,6 +87,8 @@ public static class TrainFarmOptimizer
             s_lastAttackMobId = -1;
             s_lastAttackHp = -1;
             s_sameMobMissCount = 0;
+            s_zeroHitMobStreak = 0;
+            s_nonTdltBackoffUntilMs = 0L;
             s_hoverSinceMs = 0;
             s_lastFastMoveMs = 0;
             TrainSessionTracker.Shared.OnMapOrZoneChanged();
@@ -104,6 +154,7 @@ public static class TrainFarmOptimizer
     {
         SyncMapContext();
         if (m == null) return false;
+        if (!GameScr.autoCombatOn && IsNonTdltBackingOff(nowMs)) return false;
         if (s_lastAttackMobId == m.mobId && s_lastAttackTimeMs > 0 && nowMs - s_lastAttackTimeMs >= HitCheckWindowMs)
         {
             if (m.mp >= s_lastAttackHp && m.mp > 0 && !m.isDie && m.status != 0 && m.status != 1)
@@ -115,6 +166,15 @@ public static class TrainFarmOptimizer
                     s_sameMobMissCount = 0;
                     s_lastAttackMobId = -1;
                     s_lastAttackHp = -1;
+                    if (!GameScr.autoCombatOn)
+                    {
+                        s_zeroHitMobStreak++;
+                        if (s_zeroHitMobStreak >= NonTdltZeroHitBreakerThreshold)
+                        {
+                            s_nonTdltBackoffUntilMs = nowMs + NonTdltZeroHitBackoffMs;
+                            s_zeroHitMobStreak = 0;
+                        }
+                    }
                     Char me = Char.GetChar();
                     if (me != null && me.mobFocus == m) me.mobFocus = null;
                     return false;
@@ -123,11 +183,13 @@ public static class TrainFarmOptimizer
             else
             {
                 s_sameMobMissCount = 0;
+                s_zeroHitMobStreak = 0;
             }
         }
         else if (s_lastAttackMobId != m.mobId)
         {
             s_sameMobMissCount = 0;
+            if (s_lastAttackMobId >= 0) s_zeroHitMobStreak = 0;
         }
         s_lastAttackMobId = m.mobId;
         s_lastAttackHp = m.mp;
@@ -561,8 +623,8 @@ public static class TrainFarmOptimizer
     {
         if (train == null || me == null || me.meDead || me.isActionLocked || me.isResetMove || me.skillStateY) return;
         if (me.hasStatusEff1 || me.hasStatusEff2 || me.holdEffID != 0 || TileMap.mapID == me.planet + 0x15) return;
-        if (GameScr.autoCombatOn && (train.teleportToMobDuringAuto == null || !train.teleportToMobDuringAuto.value)) return;
-        if (!GameScr.autoCombatOn && me.itemFocus != null) return;
+        bool tdltTele = train.teleportToMobDuringAuto != null && train.teleportToMobDuringAuto.value;
+        if (!ShouldUseFastPosition(GameScr.autoCombatOn, tdltTele)) return;
         if (ShouldBlockFastPosition(train)) return;
 
         if (aliveTarget != null)
@@ -613,7 +675,8 @@ public static class TrainFarmOptimizer
         if (writer == null || me == null || primary == null || primary.isMobMe) return;
         Skill cur = me.myskill;
         int maxFight = (cur != null && cur.maxFight > 1) ? Math.Min(cur.maxFight, 8) : 1;
-        if (maxFight <= 1 || GameScr.ll_hqd == null) return;
+        // Luật 17: Không bật TĐLT chỉ gửi đúng 1 mục tiêu trong cmd 54 (khớp Char.cs:8855), chặn triệt để kick "Lỗi đa mục tiêu".
+        if (!ShouldAllowAoEAppend(GameScr.autoCombatOn, maxFight) || GameScr.ll_hqd == null) return;
 
         int rx, ry;
         GetEffectiveSkillRange(cur, out rx, out ry);
@@ -631,7 +694,7 @@ public static class TrainFarmOptimizer
             {
                 int mx, my;
                 GetMobAnchor(m, out mx, out my);
-                if (Math.Abs(mx - me.cx) > rx + 8 || Math.Abs(my - me.cy) > ry + 6) continue;
+                if (Math.Abs(mx - me.cx) > rx || Math.Abs(my - me.cy) > ry) continue;
             }
             writer.WriteByteValue(m.mobId);
             TrainSessionTracker.Shared.AddAttackMobTarget(m.mobId, TimeUtils.GetCurrentTimeMillis());

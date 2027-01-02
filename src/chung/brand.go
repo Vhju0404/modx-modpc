@@ -5,7 +5,7 @@ package chung
 
 const (
 	AppName             = "MOD X · H TEAM — Mod PC"
-	AppVersion          = "2.0.5"
+	AppVersion          = "2.0.6"
 	WindowTitle         = "MOD X · H TEAM — Mod PC (Ngọc Rồng Online)"
 	DefaultWindowPrefix = "ModX_"
 
