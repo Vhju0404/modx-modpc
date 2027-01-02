@@ -10,7 +10,7 @@ public static class TrainFarmOptimizer
     private const int FlyVerticalRange = 20;
     private const long HoverKeepMs = 2500L;
     private const int HoverKeepPx = 4;
-    private const long BlacklistDurationMs = 10000L;
+    private const long BlacklistDurationMs = 3500L;
     private const long HitCheckWindowMs = 420L;
     private const int MaxConsecutiveMisses = 3;
 
@@ -91,6 +91,7 @@ public static class TrainFarmOptimizer
             s_nonTdltBackoffUntilMs = 0L;
             s_hoverSinceMs = 0;
             s_lastFastMoveMs = 0;
+            TrainAntiKsHelper.ResetForMapChange(TileMap.mapID, TileMap.zoneID);
             TrainSessionTracker.Shared.OnMapOrZoneChanged();
         }
     }
@@ -131,6 +132,17 @@ public static class TrainFarmOptimizer
     public static int GetEffectiveVerticalRange(int baseRy, bool isFly)
     {
         return isFly ? Math.Min(baseRy, FlyVerticalRange) : baseRy;
+    }
+
+    public static void OnMobRespawned(int mobId)
+    {
+        if (s_mobBlacklist.Remove(mobId))
+        {
+            if (s_lastAttackMobId == mobId)
+            {
+                s_sameMobMissCount = 0;
+            }
+        }
     }
 
     public static bool IsBlacklisted(int mobId, long nowMs)
@@ -222,7 +234,8 @@ public static class TrainFarmOptimizer
     private static long ComputeHpBonus(Mob m, bool inRange)
     {
         if (m.mp <= 1) return inRange ? 2000L : 1200L;
-        if (m.dame > 0 && m.mp < m.dame) return inRange ? 600L : 350L;
+        long maxHp = TrainAntiKsHelper.GetMobMaxHp(m);
+        if (maxHp > 0 && m.mp < maxHp) return inRange ? 600L : 350L;
         return 0L;
     }
 
@@ -247,6 +260,13 @@ public static class TrainFarmOptimizer
         int rx, ry;
         GetEffectiveSkillRange(me.myskill, out rx, out ry);
         bool tdltBlink = GameScr.autoCombatOn && train != null && train.teleportToMobDuringAuto != null && train.teleportToMobDuringAuto.value;
+        if (train != null && train.ksGoldSkipDamaged != null) TrainAntiKsHelper.SyncKsGoldFromPref(train.ksGoldSkipDamaged);
+        bool ksGoldOn = train != null && train.ksGoldSkipDamaged != null && train.ksGoldSkipDamaged.value;
+        if (ksGoldOn && TrainAntiKsHelper.IsRivalActivelyAttacking(me, now))
+        {
+            Mob ksMob = TrainAntiKsHelper.PickKsGoldMob(me, pool, rx, ry, TrainAntiKsHelper.KsGoldMinHpPct);
+            if (ksMob != null) return ksMob;
+        }
 
         // Pha 1: Ưu tiên quái ĐANG TRONG TẦM (0 bước di chuyển, ăn cụm + dứt điểm 1HP/mất máu)
         Mob bestInRange = null;
@@ -269,10 +289,22 @@ public static class TrainFarmOptimizer
         }
         if (bestInRange != null) return bestInRange;
 
-        // Pha 2: Hết quái trong tầm -> ưu tiên cụm đông + dứt điểm 1HP/mất máu theo khoảng cách
+        // Pha 2: Hết quái trong tầm -> ăn thẳng quái sống gần nhất chống KS (chuẩn Up SM Pro v2.6.4)
+        bool hasRival = TrainAntiKsHelper.HasOtherRivalInZone(me);
+        bool hasCloseAlive = false;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            int mx, my;
+            GetMobAnchor(pool[i], out mx, out my);
+            if (Math.Abs(me.cx - mx) + Math.Abs(me.cy - my) <= TrainAntiKsHelper.CloseAliveDistPx)
+            {
+                hasCloseAlive = true;
+                break;
+            }
+        }
         Mob best = null;
         long bestScore = long.MinValue;
-        long clusterWeight = tdltBlink ? 320L : 90L;
+        long clusterWeight = TrainAntiKsHelper.ComputePhase2ClusterWeight(tdltBlink, hasRival, hasCloseAlive);
         for (int i = 0; i < pool.Count; i++)
         {
             Mob m = pool[i];
@@ -452,7 +484,8 @@ public static class TrainFarmOptimizer
         int span = Math.Max(80, Math.Min(280, safeRange * 2));
         long sumX = tx;
         int cnt = 1;
-        if (!resync && GameScr.ll_hqd != null)
+        bool hasRival = TrainAntiKsHelper.HasOtherRivalInZone(me);
+        if (TrainAntiKsHelper.ShouldUseClusterCenter(resync, hasRival) && GameScr.ll_hqd != null)
         {
             for (int i = 0; i < GameScr.ll_hqd.Size(); i++)
             {

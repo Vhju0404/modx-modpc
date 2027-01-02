@@ -2262,6 +2262,7 @@ public void PaintTop(mGraphics a) {
     if (DialogWindow.instance.isShown) {
         DialogWindow.instance.Draw(g_arg);
     }
+    AutoTrainHotkey.DrawToast(g_arg);
     AutoController ac = (AutoController)(object)AutoController.instance;
     if (ac.bh_jon != null && ac.bh_jon.isShow) {
         ac.bh_jon.Paint(g_arg);

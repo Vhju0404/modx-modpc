@@ -520,6 +520,11 @@ private void checkInput() {
             if (AutoController.instance != null) AutoController.instance.OpenMenu();
             return;
         }
+        else if (AutoTrainHotkey.TryHandleKeyDown(ev, activeTf != null))
+        {
+            ev.Use();
+            return;
+        }
     }
     if (Input.anyKeyDown)
     {

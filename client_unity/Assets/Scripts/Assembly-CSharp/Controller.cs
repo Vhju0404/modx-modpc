@@ -3783,6 +3783,7 @@ public void createMap(Message a) {
             {
                 return;
             }
+            TrainAntiKsHelper.NoteRivalAttack(chr);
             bool inRange = (TileMap.getTileTypeAtPixel(chr.cx, chr.cy) & 2) != 0;
             sbyte sidx = a.dis.ReadByte();
             chr.SetAutoSkill(GameScr.sks[sidx], inRange ? 0 : 1);
@@ -4477,6 +4478,7 @@ public void createMap(Message a) {
         vMob_13.mp = a.dis.ReadLong();
         vMob_13.hpInjure = vMob_13.mp;
         vMob_13.setInjure();
+        TrainFarmOptimizer.OnMobRespawned(vMob_13.mobId);
         ServerEffect.addServerEffect(60, vMob_13.x, vMob_13.y, 1);
         goto L_102980D1;
     L_1029888F:

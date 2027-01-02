@@ -15,6 +15,7 @@ public BoolHolder skipSuperMob = new BoolHolder(true);
 public BoolHolder boolSetting_juh = new BoolHolder();
 public BoolHolder teleportToMobDuringAuto = new BoolHolder();
 public BoolHolder showAnimDuringAuto = new BoolHolder();
+public BoolHolder ksGoldSkipDamaged = new BoolHolder();
 public BoolHolder boolSetting_juk = new BoolHolder();
 public BoolHolder useColdItem = new BoolHolder();
 public BoolHolder usePrivateTicket = new BoolHolder();
@@ -415,7 +416,7 @@ public void perform(int a, object b) {
                 itemTuDung = new ToggleOptionItem(string.Concat("Tự Dùng ", template.name), template.flag_itf, 3, (ICommandHandler)(object)AutoItemModule.instance, template);
             }
             List<UIWidget> list = new List<UIWidget>();
-            ToggleOptionItem item1 = new ToggleOptionItem("Tàn Sát", boolSetting_juf, 2, this, null);
+            ToggleOptionItem item1 = new ToggleOptionItem(AutoTrainHotkey.FormatTrainToggleLabel(), boolSetting_juf, 2, this, null);
             item1.enabled = true;
             list.Add(item1);
             ToggleOptionItem item2 = new ToggleOptionItem("Đổi Khu Khi Hết Quái", boolSetting_juh, 0x11, this, null);
@@ -427,6 +428,10 @@ public void perform(int a, object b) {
             ToggleOptionItem item4 = new ToggleOptionItem("Đóng Băng Quái", boolSetting_juk);
             item4.enabled = true;
             list.Add(item4);
+            if (Main.isPC)
+            {
+                list.Add(new ModuleCommandItem(AutoTrainHotkey.FormatHotkeyButtonLabel(), this, 0x19));
+            }
             if (itemTuDung != null)
             {
                 list.Add(itemTuDung);
@@ -441,6 +446,8 @@ public void perform(int a, object b) {
             list.Add(new ToggleOptionItem(privateLabel, usePrivateTicket));
             list.Add(new ToggleOptionItem("Dịch Đến Quái Khi TDLT (Bị Giảm Tốc Độ Train)", teleportToMobDuringAuto));
             list.Add(new ToggleOptionItem("Hiển Thị Anim Khi TDLT (Bị Giảm Tốc Độ Train)", showAnimDuringAuto));
+            TrainAntiKsHelper.SyncKsGoldFromPref(ksGoldSkipDamaged);
+            list.Add(new ToggleOptionItem("KS Vàng (Né Quái <70% HP Khi Có Người)", ksGoldSkipDamaged, 0x1a, this, null));
             list.Add(new EditableValueItem("Đánh Quái HP Trên:", minHpInput));
             list.Add(new EditableValueItem("Đánh Quái HP Dưới:", maxHpInput));
             list.Add(new EditableValueItem("Mua Bùa Hỗ Trợ Kilis:", amuletIntervalInput));
@@ -728,6 +735,17 @@ public void perform(int a, object b) {
             List<UIWidget> list = new List<UIWidget>();
             list.Add(new TrainStatsItem());
             DialogWindow.instance.Show("Log Up Vàng", 0xd2, 0x78, list);
+            break;
+        }
+        case 0x19:
+        {
+            AutoTrainHotkey.CycleNextPreset();
+            perform(1, null);
+            break;
+        }
+        case 0x1a:
+        {
+            TrainAntiKsHelper.SaveKsGoldPref(ksGoldSkipDamaged != null && ksGoldSkipDamaged.value);
             break;
         }
     }
